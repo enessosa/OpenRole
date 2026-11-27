@@ -1,0 +1,15 @@
+# Only pyproject.toml, uv.lock, README.md and src/ are needed for the image.
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+tests/
+data/
+
+# secrets and local data never go into the image
+.env
+.env.*
+config.yaml
+*.db
+*.db-*

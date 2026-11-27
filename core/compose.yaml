@@ -1,0 +1,20 @@
+# Start: docker compose up -d --build   Logs: docker compose logs -f
+# Before the first start: mkdir -p data && cp config.yaml data/   (see README.md)
+
+services:
+  openrole:
+    build: .
+    image: openrole
+    container_name: openrole
+    restart: unless-stopped
+    env_file: .env            # SMTP settings; never committed
+    environment:              # override the local paths from .env
+      CONFIG_PATH: /data/config.yaml
+      DATABASE_PATH: /data/openrole.db
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: 6767
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/data          # config.yaml and openrole.db
+    ports:
+      - "6767:6767"           # web UI; keep it inside the home network
