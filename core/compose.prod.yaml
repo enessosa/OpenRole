@@ -1,0 +1,25 @@
+# Runs OpenRole from the prebuilt image on ghcr.io, e.g. on the NAS. Needs only this file,
+# a .env (SMTP settings) and data/config.yaml next to it:
+#
+#   docker compose -f compose.prod.yaml up -d
+#
+# For local builds from source, use compose.yaml instead.
+
+services:
+  openrole:
+    image: ghcr.io/enessosa/openrole:${OPENROLE_VERSION:-latest}
+    container_name: openrole
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:              # override local paths that may be in .env
+      CONFIG_PATH: /data/config.yaml
+      DATABASE_PATH: /data/openrole.db
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: 6767
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/data          # config.yaml and openrole.db
+    ports:
+      - "${APP_PORT:-6767}:6767"   # web UI; home network only, no port forwarding in the router
