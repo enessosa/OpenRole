@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ user.name }}</h1>
+{% if not any_run %}
+<p>No run yet.</p>
+{% elif not roles %}
+<p>No open roles match the filters.</p>
+{% else %}
+<p>{{ roles | length }} open role(s) matching the filters, newest first.</p>
+<table>
+  <thead><tr><th>Company</th><th>Role</th><th>Location</th><th>Since</th></tr></thead>
+  <tbody>
+    {% for job, company in roles %}
+    <tr>
+      <td>{{ company.name }}</td>
+      <td><a href="{{ job.url }}" target="_blank" rel="noopener noreferrer">{{ job.title }}</a></td>
+      <td>{{ job.location or "" }}</td>
+      <td>{{ job.first_seen.strftime("%Y-%m-%d") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

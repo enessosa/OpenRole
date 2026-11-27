@@ -1,1 +1,1 @@
-"""Web UI: FastAPI routes rendering Jinja2 templates, with HTMX for partial updates."""
+"""Web UI: FastAPI routes rendering Jinja2 templates (Pico CSS, plain links, no login)."""

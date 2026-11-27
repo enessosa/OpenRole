@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRole</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+</head>
+<body>
+  <header class="container">
+    <nav>
+      <ul><li><strong>OpenRole</strong></li></ul>
+      <ul>
+        {% for u in users %}
+        <li><a href="/users/{{ u.id }}"{% if active == u.id %} aria-current="page"{% endif %}>{{ u.name }}</a></li>
+        {% endfor %}
+        <li><a href="/companies"{% if active == "companies" %} aria-current="page"{% endif %}>Companies</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
