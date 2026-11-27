@@ -1,1 +1,1 @@
-"""Database access (SQLite). Migrations live in core/migrations/ once Alembic is set up."""
+"""Database access (SQLite via SQLAlchemy); the schema is versioned with Alembic in migrations/."""
