@@ -1,5 +1,7 @@
 # OpenRole
 
+[![CI](https://github.com/enessosa/OpenRole/actions/workflows/ci.yml/badge.svg)](https://github.com/enessosa/OpenRole/actions/workflows/ci.yml)
+
 **Get notified when the companies you care about post a role that fits you.**
 
 > **Status:** Planning phase. Nothing here is implemented yet; this README describes the intended design.
