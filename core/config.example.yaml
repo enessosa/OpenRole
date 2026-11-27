@@ -1,27 +1,122 @@
-# Copy to config.yaml and adjust. config.yaml is not committed.
+# Copy to config.yaml and adjust (CONFIG_PATH points elsewhere, e.g. /data/config.yaml in Docker).
+# config.yaml is not committed: it contains the users' email addresses.
+# Syntax of the html adapter: docs/phases/3. Draft.md#config-syntax-of-the-html-adapter
 
 companies:
-  - id: example
-    name: Example GmbH
-    source: personio
-    company_id: example-gmbh
-
-  - id: custom
-    name: Custom AG
+  - id: mtu
+    name: MTU Aero Engines
     source: html
-    url: https://example.com/careers
-    selectors:
-      job: "li.job-item"
-      title: "h3"
-      location: ".job-location"
-      link: "a@href"
+    url: https://www.mtu.de/de/karriere/jobboerse/
+    item: 'div.jobs-list__item[data-job-id$="de_DE"]'   # German entries only (each role is listed twice)
+    fields:
+      source_id: { attr: data-job-id }
+      title: { attr: data-title }
+      location: { attr: data-location }
+      url: { selector: a, attr: href }
+
+  - id: adesso
+    name: adesso
+    source: html
+    url: https://jobs.adesso-group.com/search/?q=Werkstudent&locationsearch=M%C3%BCnchen
+    item: tr.data-row
+    fields:
+      source_id: { selector: a.jobTitle-link, attr: href, pattern: '/(\d+)/?$' }
+      title: { selector: a.jobTitle-link }
+      url: { selector: a.jobTitle-link, attr: href }
+    fixed_location: München   # the list shows only the first of several locations
+                              # ("Augsburg … +13 weitere"); the search already filters by München
+    max_results: 25   # one page holds 25 roles; pages after the last show unrelated roles,
+                      # so no pagination: 25 results means "possibly truncated"
+
+  - id: bsh
+    name: BSH
+    source: html
+    url: https://jobs.bsh-group.de/index?scopes%5Bpublications.text_search%5D%5B%5D=Werkstudent
+    item: '#publicationsList tbody tr'
+    fields:
+      source_id: { selector: td.index-job-portal-title-link a, attr: href, pattern: '^/(\d+)-' }
+      title: { selector: td.index-job-portal-title-link a }
+      location: { selector: td.index-job-portal-multi-ou span, attr: title }
+      url: { selector: td.index-job-portal-title-link a, attr: href }
+    pagination: { param: page, start: 1, max_pages: 5 }   # pages after the last answer 404
+    request_delay: 10   # robots.txt: Crawl-delay 10
+
+  - id: rohde-schwarz
+    name: Rohde & Schwarz
+    source: html
+    url: https://www.rohde-schwarz.com/de/karriere/stellenangebote/karriere-stellenangebote_251573.html?term=Werkstudent&filter%5BrsCity%5D%5B%5D=M%C3%BCnchen
+    item: div.accordion-table-list
+    fields:
+      source_id: { selector: a.accordion-table-list-item-title-link, attr: href, pattern: '-(\d+)\.html$' }
+      title: { selector: a.accordion-table-list-item-title-link }
+      location: { selector: div.column-6 div.accordion-table-list-item-info }
+      url: { selector: a.accordion-table-list-item-title-link, attr: href }
+    max_results: 30   # the page shows at most 30 roles; 30 means "possibly truncated"
+
+  - id: man
+    name: MAN Truck & Bus
+    source: sitemap
+    url: https://jobs.man.eu/sitemap.xml
+
+  - id: adesso-praktikum
+    name: adesso (Praktikum)
+    source: html
+    url: https://jobs.adesso-group.com/search/?q=Praktikum&locationsearch=M%C3%BCnchen
+    item: tr.data-row
+    fields:
+      source_id: { selector: a.jobTitle-link, attr: href, pattern: '/(\d+)/?$' }
+      title: { selector: a.jobTitle-link }
+      url: { selector: a.jobTitle-link, attr: href }
+    fixed_location: München   # the list shows only the first of several locations
+                              # ("Augsburg … +13 weitere"); the search already filters by München
+    max_results: 25   # one page holds 25 roles; pages after the last show unrelated roles,
+                      # so no pagination: 25 results means "possibly truncated"
+
+  - id: bsh-praktikum
+    name: BSH (Praktikum)
+    source: html
+    url: https://jobs.bsh-group.de/index?scopes%5Bpublications.text_search%5D%5B%5D=Praktikum
+    item: '#publicationsList tbody tr'
+    fields:
+      source_id: { selector: td.index-job-portal-title-link a, attr: href, pattern: '^/(\d+)-' }
+      title: { selector: td.index-job-portal-title-link a }
+      location: { selector: td.index-job-portal-multi-ou span, attr: title }
+      url: { selector: td.index-job-portal-title-link a, attr: href }
+    pagination: { param: page, start: 1, max_pages: 5 }   # pages after the last answer 404
+    request_delay: 10   # robots.txt: Crawl-delay 10
+
+  - id: rohde-schwarz-praktikum
+    name: Rohde & Schwarz (Praktikum)
+    source: html
+    url: https://www.rohde-schwarz.com/de/karriere/stellenangebote/karriere-stellenangebote_251573.html?term=Praktikum&filter%5BrsCity%5D%5B%5D=M%C3%BCnchen
+    item: div.accordion-table-list
+    fields:
+      source_id: { selector: a.accordion-table-list-item-title-link, attr: href, pattern: '-(\d+)\.html$' }
+      title: { selector: a.accordion-table-list-item-title-link }
+      location: { selector: div.column-6 div.accordion-table-list-item-info }
+      url: { selector: a.accordion-table-list-item-title-link, attr: href }
+    max_results: 30   # the page shows at most 30 roles; 30 means "possibly truncated"
 
 users:
-  - name: user-a
+  - id: user-a
+    name: User A
     notify: email
     email: user-a@example.com
-    companies: [example, custom]
+    companies: [adesso, adesso-praktikum, rohde-schwarz, rohde-schwarz-praktikum,
+                bsh, bsh-praktikum]
     filters:
-      title_any: ["Werkstudent", "Working Student"]
-      title_also_any: ["Data", "Software", "Python"]
-      location_any: ["München", "Munich"]
+      title_any: [Werkstudent, Werkstudier, Working Student, Praktik, Internship]
+      location_any: [München, Munich]
+
+  - id: user-b
+    name: User B
+    notify: email
+    email: user-b@example.com
+    companies: [rohde-schwarz, mtu, man]
+    filters:
+      title_any: [Werkstudent, Working Student]
+      title_also_any: [Projekt, Prozess, Process, Qualität, Quality, Abweichung, Einkauf,
+                       Beschaffung, Procurement, Logistik, Supply Chain, Disposition, Produktion,
+                       Fabrikplanung, Industrial Engineering, Industrialisierung, Lean,
+                       Technischer Vertrieb, Technical Sales, Controlling]
+      location_any: [München, Munich]
