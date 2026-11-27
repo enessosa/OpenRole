@@ -167,4 +167,4 @@ class Settings(BaseSettings):
     send_retry_seconds: float = 30
 
     web_host: str = "0.0.0.0"
-    web_port: int = 8000
+    web_port: int = 6767
