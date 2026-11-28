@@ -1,6 +1,6 @@
 [project]
 name = "openrole"
-version = "0.1.0"
+version = "0.1.1"
 description = "Get notified when the companies you care about post a role that fits you."
 readme = "README.md"
 authors = [
