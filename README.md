@@ -1,181 +1,209 @@
 # OpenRole
 
 [![CI](https://github.com/enessosa/OpenRole/actions/workflows/ci.yml/badge.svg)](https://github.com/enessosa/OpenRole/actions/workflows/ci.yml)
+[![Docker Publish](https://github.com/enessosa/OpenRole/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/enessosa/OpenRole/actions/workflows/docker-publish.yml)
 
 **Get notified when the companies you care about post a role that fits you.**
 
-> **Status:** Planning phase. Nothing here is implemented yet; this README describes the intended design.
+OpenRole is a small self-hosted service that watches the career pages of a fixed list of companies. Every few hours it collects their open roles, detects which ones are new, matches them against each user's filters and sends a short email with a link to each role.
 
----
+> **Status:** MVP done and running on my NAS since v0.1.0 (November 2026). Five companies, two users, email notifications.
+
+This is also a **learning project**: my first project in Python, and another round of practicing the full lifecycle of a small system – requirements, design, implementation with tests, CI, a Docker image and running it myself.
 
 ## The problem
 
 Job portals are noisy, and the companies you actually want to work for often post new roles only on their own career pages. Checking ten career pages by hand every few days is tedious, and good roles for working students fill up quickly.
 
-## The idea
+## What it does
 
-OpenRole is a small self-hosted service that watches the career pages of a fixed list of companies. Every few hours it collects their open roles, detects which ones are new, matches them against each user's filters and sends a short notification with a link to the role.
-
-```
-🔔 2 new matching roles
-
-adesso · Working Student Data Engineering · Munich
-→ https://…/job/4711
-
-BMW Group · Working Student Software Development · Munich
-→ https://…/job/0815
-```
-
-It is built for a small number of users (two), each with their own companies, filters and notification channel.
-
-## How it works
-
-1. **Schedule:** Every 3 hours (with a small random offset), a run starts.
-2. **Fetch:** For each company, an adapter fetches the open roles and returns them in one common format: title, location, link. Each company is fetched once per run, no matter how many users follow it.
-3. **Detect changes:** A role is new if its link hasn't been seen before. Roles that disappear are marked as removed.
-4. **Match:** New roles are checked against each user's filters (keywords in the title, location).
-5. **Notify:** Matches go into an outbox per user. The notifier sends them and marks them as sent, so nothing is lost and nothing is sent twice.
-
-## Architecture
+An email looks like this (example roles):
 
 ```
-┌──────────────────────────── openrole (Docker) ────────────────────────────┐
-│                                                                           │
-│   ┌─────────────┐            ┌──────────────────────────────┐             │
-│   │ config.yaml │──────────▶ │ Scheduler (every 3h + jitter)│             │
-│   │ ─────────── │            └──────────────┬───────────────┘             │
-│   │ companies   │                           │ per company                 │
-│   │ users       │                           ▼                             │
-│   │ filters     │      ┌───────────────── Adapters ──────────────────┐    │
-│   └─────────────┘      │  common interface:                          │    │
-│                        │  fetch_jobs(company) -> [title, loc, link]  │    │
-│                        │                                             │    │
-│                        │ ┌──────────┐ ┌────────────┐ ┌─────────────┐ │    │
-│                        │ │ Personio │ │ Greenhouse │ │    HTML     │ │    │
-│                        │ │  (XML)   │ │   (JSON)   │ │ (selectors) │ │    │
-│                        │ └──────────┘ └────────────┘ └─────────────┘ │    │
-│                        │  + robots.txt check, timeout, retry         │    │
-│                        └──────────────────────┬──────────────────────┘    │
-│                                               │ list of roles             │
-│                      0 roles? ──┐             ▼                           │
-│                                 │   ┌───────────────────┐                 │
-│                                 │   │  Change detector  │                 │
-│                                 │   │  link seen yet?   │                 │
-│                                 │   └─────────┬─────────┘                 │
-│                                 │             │ new roles only            │
-│                                 │             ▼                           │
-│                                 │   ┌───────────────────┐                 │
-│                                 │   │      Matcher      │                 │
-│                                 │   │ keywords + place  │                 │
-│                                 │   │     per user      │                 │
-│                                 │   └────┬─────────┬────┘                 │
-│                                 │        │ A       │ B                    │
-│                                 ▼        ▼         ▼                      │
-│  ┌──────────────────────────── SQLite (/data) ───────────────────────┐    │
-│  │ companies │ jobs (link, title, location, first/last seen)         │    │
-│  │ users     │ outbox (user, job, sent?) │ runs (status per company) │    │
-│  └───────────┬───────────────────────────────────────────┬───────────┘    │
-│              │ read                                      │ pending        │
-│              ▼                                           ▼                │
-│  ┌───────────────────────┐                 ┌─────────────────────────┐    │
-│  │ Web UI                │                 │ Notifier                │    │
-│  │ · roles per user      │                 │ ┌─────────────────────┐ │    │
-│  │ · status per company  │                 │ │ Email               │─┼──▶ │
-│  │   (last run, ok?)     │                 │ ├─────────────────────┤ │    │
-│  └───────────────────────┘                 │ │ Telegram (later)    │─┼──▶ │
-│                                            │ ├─────────────────────┤ │    │
-│                                            │ │ Webhook (later)     │─┼──▶ │
-│                                            │ └─────────────────────┘ │    │
-│                                            └─────────────────────────┘    │
-└───────────────────────────────────────────────────────────────────────────┘
+Subject: OpenRole: 2 new role(s)
+
+OpenRole: Found 2 new role(s):
+
+adesso
+Werkstudent (m/w/d) Software Engineering Java
+https://jobs.adesso-group.com/…
+
+Rohde & Schwarz
+Werkstudent Cloud Platform (w/m/d)
+https://www.rohde-schwarz.com/…
 ```
 
-### Key design decisions
+1. **Schedule:** every 3 hours (plus up to 10 minutes of random jitter), a run starts.
+2. **Fetch:** each company is fetched once per run, no matter how many users follow it. An adapter returns its open roles in one common format: ID, title, location, link.
+3. **Detect changes:** new roles are stored; roles that disappear are marked as removed, and a role that comes back is reported again.
+4. **Match:** open roles are checked against each user's filters (keywords in the title, location).
+5. **Notify:** matches go into an outbox per user. One email per user and run; nothing is lost and nothing is sent twice.
 
-- **Adapters per source type, not per company.** Many companies use the same applicant tracking system (e.g. Personio, Greenhouse). One adapter serves all companies on that system. Only custom career pages need the HTML adapter, configured with CSS selectors in `config.yaml`.
-- **No LLM.** Titles, locations and links are extracted with plain, deterministic code. An LLM could be added later as an optional fallback for pages whose selectors break.
-- **Outbox instead of a message broker.** Pending notifications are rows in SQLite. That gives reliable, exactly-once-per-user delivery without running Kafka or a similar system.
-- **Health check.** If a company suddenly returns zero roles, its selectors probably broke. The run is logged as suspicious and shown in the web UI instead of failing silently.
-- **One container.** Scheduler, pipeline, notifier and web UI run in a single process, with the database and configuration in a mounted `/data` volume.
-- **Server-rendered web UI.** FastAPI renders HTML pages with Jinja2; HTMX swaps parts of a page without a full reload. There is no separate frontend project, no JSON API to keep in sync and no build step. Pico CSS styles plain HTML without custom CSS.
+## Features
 
-## Configuration
+- **Two adapters, configured in YAML:** `html` reads any career page with CSS selectors (optional regex, pagination, result limits, fixed location); `sitemap` reads SAP SuccessFactors job sitemaps.
+- **Polite fetching:** `robots.txt` is checked per site, a delay per company is respected (e.g. `Crawl-delay`), network errors and 5xx are retried with backoff, and the user agent names the project.
+- **Change detection** per company, including roles that disappear and come back.
+- **Keyword matcher** per user: any of the title keywords, plus any of a second keyword list, plus any of the locations. Case-, umlaut- and hyphen-insensitive.
+- **Email via an outbox** with retry; failed sends stay pending and go out with the next run.
+- **Health status per company:** a run with zero roles or a probably truncated list is marked *suspicious* instead of silently deleting roles; errors are recorded per company.
+- **Web UI** (read-only): roles per user, last run and status per company, pending emails.
+- **CLI:** fetch and list one company without sending emails, run once, or run as a service.
 
-Companies, users and filters live in one file:
-
-```yaml
-companies:
-  - id: example
-    name: Example GmbH
-    source: personio
-    company_id: example-gmbh
-
-  - id: custom
-    name: Custom AG
-    source: html
-    url: https://example.com/careers
-    selectors:
-      job: "li.job-item"
-      title: "h3"
-      location: ".job-location"
-      link: "a@href"
-
-users:
-  - name: user-a
-    notify: email
-    email: user-a@example.com
-    companies: [example, custom]
-    filters:
-      title_any: ["Werkstudent", "Working Student"]
-      title_also_any: ["Data", "Software", "Python"]
-      location_any: ["München", "Munich"]
-```
-
-Secrets (SMTP credentials, later bot tokens) come from environment variables, never from the config file.
-
-## Planned features
-
-### MVP
-- [ ] Adapter interface and a first adapter
-- [ ] CLI to fetch and list roles for one company
-- [ ] SQLite storage with change detection
-- [ ] Keyword matcher per user
-- [ ] Email notifications via outbox
-- [ ] Scheduler (every 3 hours)
-
-### Next
-- [ ] More adapters (depending on the companies' systems)
-- [ ] Health check per company
-- [ ] Web UI: roles per user, status per company
-- [ ] Docker image and `compose.yaml`
-
-### Later
-- [ ] Telegram notifications
-- [ ] Webhook notifications (e.g. to trigger n8n workflows)
-- [ ] Optional LLM fallback for broken selectors or profile-based matching
-
-## Tech stack
+## Tech Stack
 
 | Area | Technology |
 |---|---|
 | Language | Python 3.14, uv |
-| HTTP | httpx |
-| HTML parsing | selectolax or BeautifulSoup |
+| HTTP and parsing | httpx, selectolax (HTML), standard library (XML, robots.txt) |
 | Models and config | Pydantic, pydantic-settings, YAML |
-| Database | SQLite, SQLAlchemy, Alembic |
+| Database | SQLite, SQLAlchemy 2, Alembic migrations |
 | Scheduling | APScheduler |
-| Web server | FastAPI |
-| Web UI | Jinja2 templates, HTMX, Pico CSS |
-| CLI | Typer, rich |
+| Web UI | FastAPI, Jinja2, Pico CSS |
+| CLI | Typer |
 | Tests and quality | pytest, respx, Ruff |
-| Deployment | Docker image, self-hosted |
+| CI/CD | GitHub Actions (lint, tests, Docker build), images on GitHub Container Registry |
+| Deployment | Docker, Docker Compose, self-hosted on a NAS |
 
-## Project layout
+## Getting Started
 
-| Folder | Content |
-|---|---|
-| `core/` | The service: scheduler, adapters, pipeline, database, notifiers, web UI (templates) |
-| `docs/` | Design documents |
+All commands run in `core/`. Configuration lives in two files that are never committed:
+
+```bash
+cp config.example.yaml config.yaml   # companies, users, filters
+cp .env.example .env                 # SMTP settings (e.g. a Gmail account with an app password)
+```
+
+### Run locally
+
+Prerequisite: [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run openrole fetch adesso    # fetch one company, store and print its roles (no email)
+uv run openrole run --once      # one run: fetch all, match, send emails
+uv run openrole run             # service: a run every 3 hours + web UI on http://localhost:6767
+```
+
+### Run with Docker
+
+```bash
+mkdir -p data && cp config.yaml data/
+docker compose up -d --build
+docker compose logs -f
+```
+
+The first run starts right away and sends all currently open matching roles.
+
+### Deploy on a server or NAS
+
+Every version tag (`v*`) is built by GitHub Actions and published as `ghcr.io/enessosa/openrole` (`amd64`). The server only needs `compose.prod.yaml`, a `.env` and `data/config.yaml`; nothing is built there:
+
+```bash
+docker compose -f compose.prod.yaml up -d                                         # start
+docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d   # update
+```
+
+Step-by-step setup, backups and updates: [core/README.md](core/README.md#deploy-on-the-nas). The web UI has no login: keep it inside your home network and use a VPN from outside, no port forwarding.
+
+### Running the checks
+
+```bash
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+## Configuration
+
+Companies, users and filters live in `config.yaml` ([full example](core/config.example.yaml)):
+
+```yaml
+companies:
+  - id: adesso
+    name: adesso
+    source: html
+    url: https://jobs.adesso-group.com/search/?q=Werkstudent&locationsearch=M%C3%BCnchen
+    item: tr.data-row
+    fields:
+      source_id: { selector: a.jobTitle-link, attr: href, pattern: '/(\d+)/?$' }
+      title: { selector: a.jobTitle-link }
+      url: { selector: a.jobTitle-link, attr: href }
+    fixed_location: München   # the search already filters by location
+    max_results: 25
+
+  - id: man
+    name: MAN Truck & Bus
+    source: sitemap
+    url: https://jobs.man.eu/sitemap.xml
+
+users:
+  - id: user-a
+    name: User A
+    email: user-a@example.com
+    companies: [adesso, man]
+    filters:
+      title_any: [Werkstudent, Working Student, Praktik]
+      title_also_any: [Software, Cloud, DevOps, Java]
+      location_any: [München, Munich]
+```
+
+Secrets (SMTP credentials) come from environment variables or `.env`, never from the config file.
+
+## Project Structure
+
+```
+core/                 the service (Python package openrole)
+  src/openrole/       adapters, pipeline, detector, matcher, outbox, notifiers, db, web UI, CLI
+  tests/              pytest suite with HTML/XML fixtures of the real pages (invented roles)
+  Dockerfile          image; compose.yaml (local build), compose.prod.yaml (prebuilt image)
+docs/phases/          requirements, specification, draft, implementation, tests, hosting
+docs/diagrams/        PlantUML sources and rendered diagrams
+.github/workflows/    CI and image publishing
+```
+
+## Architecture
+
+Everything runs in one process: the scheduler triggers a run, adapters fetch each company through one polite `Fetcher`, the detector stores changes in SQLite, the outbox matches roles per user and hands them to the email notifier. The web UI reads the same database.
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/diagrams/architecture-component.svg"><img src="docs/diagrams/architecture-component.svg" width="240" alt="Component overview"></a><br>Component overview<br><sub><a href="docs/diagrams/architecture-component.puml">source</a></sub></td>
+    <td align="center"><a href="docs/diagrams/run-sequence.svg"><img src="docs/diagrams/run-sequence.svg" width="240" alt="One run"></a><br>Sequence – one run<br><sub><a href="docs/diagrams/run-sequence.puml">source</a></sub></td>
+    <td align="center"><a href="docs/diagrams/adapters-class.svg"><img src="docs/diagrams/adapters-class.svg" width="240" alt="Adapters"></a><br>Adapters and fetching<br><sub><a href="docs/diagrams/adapters-class.puml">source</a></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/diagrams/pipeline-class.svg"><img src="docs/diagrams/pipeline-class.svg" width="240" alt="Pipeline"></a><br>Pipeline, matching, notification<br><sub><a href="docs/diagrams/pipeline-class.puml">source</a></sub></td>
+    <td align="center"><a href="docs/diagrams/database-er.svg"><img src="docs/diagrams/database-er.svg" width="240" alt="Database schema"></a><br>Database schema (ER)<br><sub><a href="docs/diagrams/database-er.puml">source</a></sub></td>
+    <td align="center"><a href="docs/diagrams/docker-deployment.svg"><img src="docs/diagrams/docker-deployment.svg" width="240" alt="Deployment"></a><br>Deployment on the NAS<br><sub><a href="docs/diagrams/docker-deployment.puml">source</a></sub></td>
+  </tr>
+</table>
+
+Click a diagram to open it in full size. Overview of all diagrams: [docs/diagrams/README.md](docs/diagrams/README.md).
+
+### Key design decisions
+
+- **Adapters per source type, not per company.** One configurable `html` adapter covers custom career pages; companies on the same system (e.g. SuccessFactors) share an adapter. Adding a company usually means adding YAML, not code.
+- **No LLM.** Titles, locations and links are extracted with plain, deterministic code.
+- **Outbox instead of a message broker.** Pending notifications are rows in SQLite, which gives reliable delivery per user without running extra infrastructure.
+- **Suspicious beats silent.** Zero roles or a full result page usually means broken selectors or a truncated list. Such runs keep existing roles instead of marking them as removed, and show up in the web UI.
+- **One container, one volume.** Scheduler, pipeline, notifier and web UI share one process; configuration and database live in `/data`.
+- **Prebuilt images.** The NAS pulls a versioned image from GHCR instead of building from source, the same approach as in [MediaSystem](https://github.com/enessosa/MediaSystem).
+- **Server-rendered web UI.** FastAPI renders Jinja2 templates styled with Pico CSS: no separate frontend project, no JSON API, no build step.
+
+The design was written down before the code, phase by phase, in [`docs/phases`](docs/phases): [requirements](docs/phases/1.%20Requirements.md), [specification](docs/phases/2.%20Specification.md), [draft](docs/phases/3.%20Draft.md), [implementation](docs/phases/4.%20Implementation.md), [tests](docs/phases/5.Test%20Integration.md) and [hosting](docs/phases/6.%20Hosting.md).
+
+## Roadmap
+
+- [x] Adapters (`html`, `sitemap`) with polite fetching
+- [x] SQLite storage with migrations and change detection
+- [x] Keyword matcher per user
+- [x] Email notifications via outbox
+- [x] Scheduler, health status per company, web UI
+- [x] Docker image, CI, images on GHCR, running on a NAS
+- [ ] More companies and adapters (e.g. Personio, Greenhouse feeds)
+- [ ] Telegram notifications
+- [ ] Webhook notifications (e.g. to trigger n8n workflows)
+- [ ] Optional LLM fallback for broken selectors or profile-based matching
 
 ## Fair use
 
@@ -185,10 +213,10 @@ OpenRole only reads public career pages and is meant for personal use.
 - Respect `robots.txt` and each site's terms of use before adding a company.
 - Fetch rarely (every few hours) and identify honestly with a descriptive user agent.
 - Never bypass logins, captchas or blocks. If a site blocks access, it is removed.
-- Don't republish collected postings. This repository contains code, not data.
+- Don't republish collected postings. This repository contains code, not data; the test fixtures copy only the page structure, the roles in them are invented.
 - Don't store personal data such as recruiter names or contact details.
 - Job portals such as LinkedIn, Indeed or StepStone are out of scope.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Enes Sadi
