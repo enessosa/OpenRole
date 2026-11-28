@@ -1,0 +1,85 @@
+@startuml pipeline-class
+title Pipeline, matching and notification
+hide empty members
+skinparam classAttributeIconSize 0
+
+class Config {
+  +companies: list[HtmlCompany | SitemapCompany]
+  +users: list[User]
+  +company(id)
+  +user(id)
+}
+
+class User {
+  +id: str
+  +name: str
+  +notify: "email"
+  +email: str
+  +companies: list[str]
+}
+
+class Filters {
+  +title_any: list[str]
+  +title_also_any: list[str]
+  +location_any: list[str]
+}
+
+class Matcher {
+  +title_any: tuple[str, ...]
+  +title_also_any: tuple[str, ...]
+  +location_any: tuple[str, ...]
+  +from_filters(filters): Matcher
+  +matches(title, location): bool
+}
+
+class RunSummary {
+  +run_id: int
+  +companies: dict[str, CompanyResult]
+  +queued: int
+  +notified: int
+}
+
+class CompanyResult {
+  +status: ok | suspicious | error
+  +result: FetchResult | None
+  +changes: Changes
+  +error: str | None
+}
+
+class Changes {
+  +new: int
+  +reappeared: int
+  +removed: int
+  +still_open: int
+}
+
+interface Notifier <<Protocol>> {
+  +send(user: User, matches: list[Match])
+}
+
+class EmailNotifier {
+  +settings: Settings
+  +send(user, matches)
+}
+
+class Match {
+  +company: str
+  +title: str
+  +url: str
+}
+
+Config *-- "*" User
+User *-- Filters
+Matcher ..> Filters : built from
+RunSummary *-- "*" CompanyResult
+CompanyResult *-- Changes
+EmailNotifier .up.|> Notifier
+Notifier ..> Match : sends
+Notifier ..> User : to
+
+legend bottom
+  pipeline.run_once() returns RunSummary (one CompanyResult per company)
+  outbox.queue_matches() builds a Matcher per User
+  outbox.deliver() calls Notifier.send() once per user
+endlegend
+@enduml

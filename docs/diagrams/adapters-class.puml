@@ -1,0 +1,98 @@
+@startuml adapters-class
+title Adapters and fetching (adapters/, models.py, config.py)
+hide empty members
+skinparam classAttributeIconSize 0
+
+interface "Adapter[C]" as Adapter <<Protocol>> {
+  +fetch_jobs(company: C): FetchResult
+}
+
+class HtmlAdapter {
+  +fetcher: Fetcher
+  +fetch_jobs(company: HtmlCompany): FetchResult
+}
+
+class SitemapAdapter {
+  +fetcher: Fetcher
+  +fetch_jobs(company: SitemapCompany): FetchResult
+}
+
+class Fetcher {
+  +client: httpx.Client
+  +robots: dict[str, RobotFileParser]
+  +last_request: dict[str, float]
+  +get_text(url, delay): str
+  +allowed(url, delay): bool
+  +request(url, delay): Response
+}
+
+class RobotsDisallowed <<Exception>>
+
+class FetchResult {
+  +jobs: list[Job]
+  +truncated: bool
+}
+
+class Job {
+  +source_id: str
+  +title: str
+  +url: str
+  +location: str | None
+}
+
+class HtmlCompany {
+  +id: str
+  +url: str
+  +item: str
+  +fields: HtmlFields
+  +pagination: Pagination | None
+  +max_results: int | None
+  +request_delay: float
+  +fixed_location: str | None
+}
+
+class SitemapCompany {
+  +id: str
+  +url: str
+  +request_delay: float
+}
+
+class HtmlFields {
+  +source_id: FieldSpec
+  +title: FieldSpec
+  +url: FieldSpec
+  +location: FieldSpec | None
+}
+
+class FieldSpec {
+  +selector: str | None
+  +attr: str | None
+  +pattern: str | None
+}
+
+class Pagination {
+  +param: str
+  +start: int
+  +step: int
+  +max_pages: int
+}
+
+HtmlAdapter .up.|> Adapter
+SitemapAdapter .up.|> Adapter
+HtmlAdapter --> Fetcher
+SitemapAdapter --> Fetcher
+Fetcher ..> RobotsDisallowed : raises
+HtmlAdapter ..> FetchResult : returns
+SitemapAdapter ..> FetchResult : returns
+FetchResult *-- "*" Job
+HtmlAdapter ..> HtmlCompany : reads
+SitemapAdapter ..> SitemapCompany : reads
+HtmlCompany *-- HtmlFields
+HtmlCompany *-- "0..1" Pagination
+HtmlFields *-- "3..4" FieldSpec
+
+note top of Adapter
+  fetch_company(company, fetcher)
+  picks the adapter by company type
+end note
+@enduml

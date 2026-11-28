@@ -1,0 +1,50 @@
+@startuml run-sequence
+title One run (pipeline.run_once)
+autonumber
+
+participant "BackgroundScheduler" as sched
+participant "pipeline" as pipe
+participant "adapters\nfetch_company" as adapt
+participant "Fetcher" as fetch
+participant "Career page" as page
+participant "detector\napply_fetch" as det
+participant "outbox" as out
+participant "EmailNotifier" as mail
+database "SQLite" as db
+
+sched -> pipe : run_once(config, ...)
+pipe -> db : sync_config, insert Run
+loop for each company in config
+  pipe -> adapt : fetch_company(company, fetcher)
+  adapt -> fetch : get_text(url, delay)
+  fetch -> page : GET /robots.txt (once per site)
+  fetch -> page : GET page (retries on 5xx)
+  page --> fetch : HTML / XML
+  fetch --> adapt : text
+  adapt --> pipe : FetchResult
+  alt roles found and not truncated (ok)
+    pipe -> det : apply_fetch(remove_missing=True)
+    det -> db : insert / update jobs
+  else 0 roles or truncated (suspicious)
+    pipe -> det : apply_fetch(remove_missing=False)
+    det -> db : insert / update jobs
+  else exception or robots.txt disallows (error)
+    note over pipe : roles stay unchanged
+  end
+  pipe -> db : insert CompanyRun(status)
+end
+pipe -> out : queue_matches(session, config, now)
+out -> db : read open jobs and outbox
+out -> db : insert OutboxEntry per match
+pipe -> out : deliver(session, config, notifier, ...)
+loop for each user with pending entries
+  out -> mail : send(user, matches)
+  alt sent
+    out -> db : set sent_at
+  else error
+    out -> db : attempts + 1, last_error
+    note right of out : one retry after\nSEND_RETRY_SECONDS,\nelse next run
+  end
+end
+pipe -> db : Run.finished_at
+@enduml

@@ -1,0 +1,69 @@
+@startuml database-er
+title Database schema (db/models.py, SQLite)
+hide circle
+skinparam linetype ortho
+
+entity companies {
+  * id : String <<PK>>
+  --
+  name : String
+}
+
+entity users {
+  * id : String <<PK>>
+  --
+  name : String
+}
+
+entity jobs {
+  * id : Integer <<PK>>
+  --
+  * company_id : String <<FK>>
+  source_id : String
+  url : String
+  title : String
+  location : String?
+  first_seen : UTCDateTime
+  last_seen : UTCDateTime
+  removed_at : UTCDateTime?
+  appearance : Integer
+  ..
+  UNIQUE (company_id, source_id)
+}
+
+entity runs {
+  * id : Integer <<PK>>
+  --
+  started_at : UTCDateTime
+  finished_at : UTCDateTime?
+}
+
+entity company_runs {
+  * run_id : Integer <<PK, FK>>
+  * company_id : String <<PK, FK>>
+  --
+  status : String
+  roles_found : Integer
+  error : Text?
+}
+
+entity outbox {
+  * id : Integer <<PK>>
+  --
+  * user_id : String <<FK>>
+  * job_id : Integer <<FK>>
+  appearance : Integer
+  created_at : UTCDateTime
+  sent_at : UTCDateTime?
+  attempts : Integer
+  last_error : Text?
+  ..
+  UNIQUE (user_id, job_id, appearance)
+}
+
+companies ||--o{ jobs
+companies ||--o{ company_runs
+runs ||--o{ company_runs
+users ||--o{ outbox
+jobs ||--o{ outbox
+@enduml

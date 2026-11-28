@@ -1,0 +1,24 @@
+@startuml docker-deployment
+title Deployment on the NAS (core/compose.prod.yaml)
+left to right direction
+
+actor "Browser\n(home network)" as browser
+node "GitHub Container Registry\nghcr.io/enessosa/openrole" as ghcr
+cloud "Career pages" as pages
+cloud "smtp.gmail.com" as smtp
+
+node "NAS (UGREEN DXP4800 Plus, amd64)\n/volume1/docker/openrole" as nas {
+  file ".env\nSMTP_* settings" as env
+  folder "./data\nconfig.yaml · openrole.db" as data
+  node "container openrole\nuser openrole (uid 1000)\nrestart: unless-stopped\nhealth check GET /health" as container {
+    component "openrole run\nscheduler + pipeline\n+ web UI (uvicorn)" as app
+  }
+}
+
+ghcr --> container : image pull
+env --> app : env_file
+data --> app : volume /data
+app <-- browser : HTTP :6767
+app --> pages : HTTPS
+app --> smtp : SMTP 587
+@enduml

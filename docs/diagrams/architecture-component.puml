@@ -1,0 +1,41 @@
+@startuml architecture-component
+title OpenRole – Component overview
+left to right direction
+skinparam componentStyle rectangle
+
+actor "User\n(browser)" as user
+cloud "Career pages\n(MTU, adesso, BSH,\nRohde & Schwarz, MAN)" as pages
+cloud "SMTP server\n(Gmail)" as smtp
+
+package "openrole (one process)" {
+  [cli.py\nversion · fetch · list · run] as cli
+  [scheduler.py\nevery 3 h + jitter] as scheduler
+  [pipeline.py\nrun_once] as pipeline
+  [adapters\nHtmlAdapter · SitemapAdapter] as adapters
+  [adapters/http.py\nFetcher\nrobots.txt · delay · retries] as fetcher
+  [detector.py\napply_fetch] as detector
+  [outbox.py\nqueue_matches · deliver] as outbox
+  [matcher.py\nMatcher] as matcher
+  [notifiers/email.py\nEmailNotifier] as notifier
+  [web/app.py\nFastAPI + Jinja2] as web
+  file "config.yaml\ncompanies · users · filters" as config
+  database "SQLite\nopenrole.db" as db
+}
+
+user --> web : HTTP :6767
+cli --> scheduler : starts
+cli --> web : uvicorn
+scheduler --> pipeline : triggers
+config --> pipeline : Config
+pipeline --> adapters : fetch_company
+adapters --> fetcher : get_text
+fetcher --> pages : HTTPS GET
+pipeline --> detector : roles
+detector --> db : jobs
+pipeline --> outbox : after fetch
+outbox --> matcher : matches()
+outbox --> db : outbox
+outbox --> notifier : send
+notifier --> smtp : SMTP 587
+web --> db : read
+@enduml
