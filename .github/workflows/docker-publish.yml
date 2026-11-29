@@ -1,25 +1,61 @@
-# Builds the OpenRole image and pushes it to ghcr.io/enessosa/openrole when a version tag is pushed:
-#   git tag v0.1.0 && git push origin v0.1.0
-# The image gets the version as tag (0.1.0) and additionally `latest`.
+# Builds the OpenRole image, pushes it to ghcr.io/enessosa/openrole and deploys it on the
+# home server (self-hosted runner "optiplex"). Triggered by publishing a GitHub release
+# (tag v0.1.0 -> image tags 0.1.0 and latest) or manually via "Run workflow".
+# Never triggered by pull requests: the self-hosted runner must not run code from forks.
 name: Docker Publish
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag, e.g. 0.2.0 (empty: sha-<commit>)"
+        required: false
+        type: string
 
-permissions:
-  contents: read
-  packages: write
+# every job gets only what it needs
+permissions: {}
+
+# never run two deploys at the same time
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
 
 jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
 
-  publish:
-    name: Build & push image
-    needs: ci
+  version:
+    name: Determine version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Version from release tag or input
+        id: v
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          v="${RELEASE_TAG:-$INPUT_VERSION}"
+          v="${v#v}"
+          [ -n "$v" ] || v="sha-${GITHUB_SHA::7}"
+          [[ "$v" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,127}$ ]] || { echo "::error::invalid version '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+
+  build:
+    name: Build & push image
+    needs: [ci, version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,15 +76,77 @@ jobs:
         with:
           images: ghcr.io/enessosa/openrole
           tags: |
-            type=semver,pattern={{version}}
+            type=raw,value=${{ needs.version.outputs.version }}
+            type=raw,value=latest
 
       - name: Build & push
         uses: docker/build-push-action@v6
         with:
           context: core
-          platforms: linux/amd64   # the NAS (UGREEN DXP4800 Plus) is Intel
+          platforms: linux/amd64   # the server (and the NAS) is Intel
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to optiplex
+    needs: [version, build]
+    if: github.repository == 'enessosa/OpenRole'
+    runs-on: [self-hosted, optiplex, openrole]
+    permissions: {}
+    env:
+      # compose.yaml in the deploy folder uses this as image tag
+      OPENROLE_VERSION: ${{ needs.version.outputs.version }}
+      APP_URL: http://127.0.0.1:6767
+    defaults:
+      run:
+        working-directory: /srv/openrole
+
+    steps:
+      - name: Back up database
+        run: |
+          set -euo pipefail
+          umask 027
+          mkdir -p backups
+          # SQLite instead of Postgres: consistent copy via the sqlite3 backup API
+          if docker compose ps --status running --services | grep -qx openrole; then
+            file="backups/openrole-$(date +%Y-%m-%d_%H%M%S).db"
+            docker compose exec -T openrole python -c "import sqlite3; s = sqlite3.connect('/data/openrole.db'); d = sqlite3.connect('/tmp/backup.db'); s.backup(d); d.close(); s.close()"
+            docker compose cp openrole:/tmp/backup.db "$file.part"
+            docker compose exec -T openrole rm -f /tmp/backup.db
+            gzip "$file.part" && mv "$file.part.gz" "$file.gz"
+            echo "Backup: /srv/openrole/$file.gz"
+          else
+            echo "::warning::openrole is not running, skipping backup"
+          fi
+          # keep 14 days
+          find backups -name 'openrole-*.db.gz' -mmin +$((14 * 24 * 60)) -print -delete
+
+      - name: Pull & start
+        run: |
+          docker compose pull
+          docker compose up -d --remove-orphans
+
+      - name: Remove unused images
+        run: docker image prune -f
+
+      - name: Health check
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 36); do
+            state="$(docker inspect -f '{{.State.Status}}' openrole 2>/dev/null || true)"
+            code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$APP_URL/health" || true)"
+            if [ "$state" = running ] && [ "$code" = 200 ]; then
+              echo "Healthy: container $state, /health $code, version $OPENROLE_VERSION"
+              docker compose ps
+              exit 0
+            fi
+            echo "Waiting ($i): container=$state /health=$code"
+            sleep 5
+          done
+          echo "::error::OpenRole is not healthy after 3 minutes"
+          docker compose ps -a
+          docker compose logs --tail 100
+          exit 1
