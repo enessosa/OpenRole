@@ -35,7 +35,9 @@ Every release is published as a prebuilt image on the GitHub Container Registry
 (`ghcr.io/enessosa/openrole`, `amd64`), so the NAS needs no source code.
 
 **Release** (on the Mac): bump `version` in `pyproject.toml`, commit, then
-`git tag v0.1.0 && git push origin v0.1.0`. The workflow `docker-publish.yml` runs lint and tests and pushes the image.
+publish a GitHub release with the tag `v0.1.0` (`gh release create v0.1.0 --generate-notes`). The workflow
+`docker-publish.yml` runs lint and tests, pushes the image (`0.1.0` and `latest`) and deploys it to the home server
+via the self-hosted runner (`/srv/openrole`). It can also be started manually under *Actions → Docker Publish → Run workflow*.
 Once after the first release: on GitHub under *Packages → openrole → Package settings*, set the visibility to
 **Public**, otherwise the NAS needs `docker login ghcr.io`.
 

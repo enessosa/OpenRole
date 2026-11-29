@@ -97,7 +97,7 @@ The first run starts right away and sends all currently open matching roles.
 
 ### Deploy on a server or NAS
 
-Every version tag (`v*`) is built by GitHub Actions and published as `ghcr.io/enessosa/openrole` (`amd64`). The server only needs `compose.prod.yaml`, a `.env` and `data/config.yaml`; nothing is built there:
+Every published GitHub release (tag `v*`) is built by GitHub Actions and published as `ghcr.io/enessosa/openrole` (`amd64`). The server only needs `compose.prod.yaml`, a `.env` and `data/config.yaml`; nothing is built there:
 
 ```bash
 docker compose -f compose.prod.yaml up -d                                         # start
