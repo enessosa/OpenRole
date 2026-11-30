@@ -81,7 +81,13 @@ PAGED = """<!doctype html>
 </script>
 </body></html>"""
 
-PAGES = {"/jobs": PAGE, "/paged": PAGED}
+# Like PAGED, but the "next" button only appears a while after the roles (as on Accenture).
+PAGED_LATE = PAGED.replace('<button id="next">', '<button id="next" style="display:none">').replace(
+    "  show();\n",
+    '  show();\n  setTimeout(() => document.getElementById("next").style.display = "", 1500);\n',
+)
+
+PAGES = {"/jobs": PAGE, "/paged": PAGED, "/paged-late": PAGED_LATE}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -177,3 +183,10 @@ def test_next_page_max_clicks_reports_more_left(site: str, browser: Browser) -> 
     rendered = browser.render(acme.url, acme, lambda: None)
     assert len(rendered.pages) == 2
     assert rendered.more_left
+
+
+def test_next_page_button_that_appears_late(site: str, browser: Browser) -> None:
+    assert "1500" in PAGED_LATE
+    acme = company(site, url=f"{site}/paged-late", dismiss=None, next_page="#next")
+    rendered = browser.render(acme.url, acme, lambda: None)
+    assert len(rendered.pages) == 3

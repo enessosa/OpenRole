@@ -11,7 +11,7 @@ from types import TracebackType
 from typing import Self
 
 from playwright.sync_api import Browser as Chromium
-from playwright.sync_api import Page, Playwright, Route, sync_playwright
+from playwright.sync_api import Locator, Page, Playwright, Route, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from openrole.adapters.http import USER_AGENT, Rendered
@@ -24,6 +24,8 @@ PAGE_TIMEOUT_MS = 45_000
 STEP_TIMEOUT_MS = 15_000
 """Waiting for new roles after a click on "load more"."""
 DISMISS_TIMEOUT_MS = 5_000
+BUTTON_TIMEOUT_MS = 10_000
+"""Waiting for the "load more"/"next page" button; some pages render it after the roles."""
 SKIPPED_RESOURCES = {"image", "media", "font"}
 
 MORE_ITEMS = "([selector, count]) => document.querySelectorAll(selector).length > count"
@@ -112,6 +114,15 @@ def click_if_shown(page: Page, selector: str) -> None:
         log.info("dismiss button %r did not show up", selector)
 
 
+def wait_for_button(button: Locator, company: HtmlCompany) -> None:
+    """Give a late button time to show up, so a slow page is not read as a single page.
+    No button at all is fine: then everything fits on one page."""
+    try:
+        button.wait_for(state="visible", timeout=BUTTON_TIMEOUT_MS)
+    except PlaywrightTimeout:
+        log.info("%s: no load more/next page button shown", company.id)
+
+
 def load_all(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> bool:
     """Click "load more" until it is gone, adds nothing or `max_clicks` is reached.
 
@@ -119,6 +130,7 @@ def load_all(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> boo
     """
     assert company.load_more is not None
     button = page.locator(company.load_more).first
+    wait_for_button(button, company)
     for clicks in range(company.max_clicks):
         if not button.is_visible():
             log.info("%s: all roles loaded after %d click(s)", company.id, clicks)
@@ -143,6 +155,7 @@ def read_all_pages(page: Page, company: HtmlCompany, pause: Callable[[], None]) 
     assert company.next_page is not None
     button = page.locator(company.next_page).first
     first_item = page.locator(company.item).first
+    wait_for_button(button, company)
     pages = [page.content()]
     for clicks in range(company.max_clicks):
         if not (button.is_visible() and button.is_enabled()):
