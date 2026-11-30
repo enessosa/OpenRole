@@ -350,3 +350,36 @@ def test_ago_and_duration() -> None:
     assert ago(NOW - timedelta(days=3), NOW) == "3 d ago"
     assert duration(NOW, None) == "running"
     assert duration(NOW, NOW + timedelta(seconds=75)) == "1 min 15 s"
+
+
+def test_analytics_ranks_distinct_title_words_and_uses_saved_matchers(
+    sessions: sessionmaker[Session], client: TestClient
+) -> None:
+    add_data(sessions)
+    with sessions.begin() as session:
+        add_job(session, "globex", "6", "Werkstudent Cloud CLOUD and C++ (m/w/d)")
+
+    response = client.get("/analytics")
+    assert response.status_code == 200
+    assert 'aria-label="Analytics" aria-current="page"' in response.text
+    all_roles, matching = response.text.split("<h2>Matching roles</h2>")
+    assert "5 roles" in all_roles
+    assert "4 roles" in matching  # the Globex Cloud role matches both users
+    assert '<th scope="row">cloud</th><td>1</td><td>20.0%</td>' in all_roles
+    assert '<th scope="row">c++</th>' in matching
+    assert '<th scope="row">and</th>' not in response.text
+    assert '<th scope="row">alt</th>' not in response.text
+
+    html = client.get("/analytics", params={"state": "all", "user": "a"}).text
+    all_roles, matching = html.split("<h2>Matching roles</h2>")
+    assert "6 roles" in all_roles
+    assert "4 roles" in matching
+    assert '<th scope="row">alt</th>' in matching
+    assert '<th scope="row">logistik</th>' not in matching
+
+
+def test_analytics_empty_database(client: TestClient) -> None:
+    response = client.get("/analytics")
+    assert response.status_code == 200
+    assert "No title words in these roles." in response.text
+    assert "No title words in matching roles." in response.text

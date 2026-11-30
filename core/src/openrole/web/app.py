@@ -286,6 +286,26 @@ def create_app(
             base_query=base_query,
         )
 
+    @app.get("/analytics", response_class=HTMLResponse)
+    def analytics_page(request: Request, user: str = "", state: str = "open") -> HTMLResponse:
+        config = store.config
+        if user and config.user(user) is None:
+            raise HTTPException(status_code=404, detail="unknown user")
+        if state not in {"open", "all"}:
+            state = "open"
+        with sessions() as session:
+            rows = queries.results(session, config, queries.ResultQuery(state=state), now())
+            analytics = queries.job_analytics(rows, user)
+        return page(
+            request,
+            "analytics.html",
+            "analytics",
+            config=config,
+            stats=analytics,
+            user_id=user,
+            state=state,
+        )
+
     @app.get("/users/{user_id}")
     def user_page(user_id: str) -> RedirectResponse:
         """Old address of a user's roles; now the results page filtered by that user."""
