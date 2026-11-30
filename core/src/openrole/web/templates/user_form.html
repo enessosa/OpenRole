@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}{{ "Add user" if new else form.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ "Add user" if new else "Edit " ~ form.name }}</h1>
+    <p class="sub"><a href="/settings">← Settings</a></p>
+  </div>
+</div>
+
+{% if errors %}
+<div class="errors" role="alert">Not saved:<ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<form method="post" id="user-form" action="{{ '/settings/users/new' if new else '/settings/users/' ~ form.id }}">
+  <div class="grid two">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Person</h2></div>
+        <div class="card-body form-grid">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" type="text" name="name" value="{{ form.name }}" required>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" name="email" value="{{ form.email }}" required>
+            <div class="hint">New matching roles are sent here.</div>
+          </div>
+          <div class="field">
+            <label for="id">ID</label>
+            {% if new %}
+            <input id="id" type="text" name="id" value="{{ form.id }}" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="e.g. user-c">
+            <div class="hint">Lowercase letters, digits and “-”. Cannot be changed later.</div>
+            {% else %}
+            <input id="id" type="text" value="{{ form.id }}" readonly>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Companies</h2>
+          <span><button class="btn small" type="button" data-check="all">All</button> <button class="btn small" type="button" data-check="none">None</button></span>
+        </div>
+        <div class="card-body checks">
+          {% for c in config.companies %}
+          <label class="check"><input type="checkbox" name="companies" value="{{ c.id }}"{% if c.id in form.companies %} checked{% endif %}> {{ c.name }}</label>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Filters</h2><span class="muted small">one keyword per line (or comma-separated)</span></div>
+        <div class="card-body">
+          <p class="hint flush">Case, umlauts (ä = ae) and “-” / “_” are ignored; a keyword matches anywhere in the text. Each non-empty list must match; empty lists do not restrict.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="title_any">Title contains any of</label>
+              <textarea id="title_any" name="title_any" placeholder="Werkstudent&#10;Working Student">{{ form.title_any }}</textarea>
+            </div>
+            <div class="field">
+              <label for="title_also_any">… and also any of</label>
+              <textarea id="title_also_any" name="title_also_any" placeholder="Einkauf&#10;Logistik">{{ form.title_also_any }}</textarea>
+              <div class="hint">Optional second condition on the title.</div>
+            </div>
+            <div class="field">
+              <label for="location_any">Location contains any of</label>
+              <textarea id="location_any" name="location_any" placeholder="München&#10;Munich">{{ form.location_any }}</textarea>
+              <div class="hint">Roles without a location do not match a location filter.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button class="btn primary" type="submit">{{ "Add user" if new else "Save changes" }}</button>
+        <a class="btn" href="/settings">Cancel</a>
+      </div>
+    </div>
+
+    <section class="card" aria-live="polite">
+      <div class="card-head"><h2>Preview</h2><span class="muted small">open roles these settings match</span></div>
+      <div id="preview"><div class="empty">Loading…</div></div>
+    </section>
+  </div>
+</form>
+
+{% if not new %}
+<form method="post" action="/settings/users/{{ form.id }}/delete" class="spaced"
+      data-confirm="Remove {{ form.name }}? They will get no more emails." onsubmit="return confirm(this.dataset.confirm)">
+  <button class="btn danger" type="submit">Remove user</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const form = document.getElementById("user-form");
+    const target = document.getElementById("preview");
+    let timer;
+    async function refresh() {
+      const data = new URLSearchParams();
+      for (const [key, value] of new FormData(form)) {
+        if (["companies", "title_any", "title_also_any", "location_any"].includes(key)) data.append(key, value);
+      }
+      try {
+        const response = await fetch("/settings/preview", { method: "POST", body: data });
+        target.innerHTML = await response.text();
+      } catch {
+        target.innerHTML = '<div class="empty">Preview not available.</div>';
+      }
+    }
+    form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(refresh, 300); });
+    document.querySelectorAll("[data-check]").forEach((button) => button.addEventListener("click", () => {
+      form.querySelectorAll('input[name="companies"]').forEach((box) => { box.checked = button.dataset.check === "all"; });
+      refresh();
+    }));
+    refresh();
+  })();
+</script>
+{% endblock %}

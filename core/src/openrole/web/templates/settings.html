@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="sub">Users, their email address and their filters. Saved to config.yaml; changes apply from the next run.</p>
+  </div>
+  <a class="btn primary" href="/settings/users/new">+ Add user</a>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Users</h2><span class="muted small">{{ config.users | length }}</span></div>
+  {% if config.users %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>User</th><th>Companies</th><th>Filters</th><th>Emails</th><th></th></tr></thead>
+      <tbody>
+        {% for u in config.users %}
+        {% set p = pending.get(u.id) %}
+        <tr>
+          <td><a class="row-link" href="/settings/users/{{ u.id }}">{{ u.name }}</a><div class="small muted">{{ u.email }}</div><div class="small muted mono">{{ u.id }}</div></td>
+          <td class="small">{% for cid in u.companies %}{% set c = config.company(cid) %}<span class="chip grey">{{ c.name if c else cid }}</span>{% endfor %}</td>
+          <td class="small">
+            {% for label, words in [("Title", u.filters.title_any), ("Title also", u.filters.title_also_any), ("Location", u.filters.location_any)] if words %}
+            <div><span class="muted">{{ label }}:</span> {{ words | join(", ") | truncate(90) }}</div>
+            {% else %}<span class="muted">No filters: every role matches</span>{% endfor %}
+          </td>
+          <td class="small nowrap">
+            {% if p %}
+              {% if p.count %}<span class="badge {{ 'error' if p.last_error else 'suspicious' }}">{{ p.count }} pending</span>{% else %}<span class="badge ok">nothing pending</span>{% endif %}
+              <div class="muted">last sent: {{ p.last_sent | ago }}</div>
+              {% if p.last_error %}<div class="company-error" title="{{ p.last_error }}">{{ p.last_error | truncate(60) }}</div>{% endif %}
+            {% endif %}
+          </td>
+          <td class="nowrap"><a class="btn small" href="/settings/users/{{ u.id }}">Edit</a> <a class="btn small" href="/results?user={{ u.id }}">Roles</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">No users yet. <a href="/settings/users/new">Add the first one.</a></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Service</h2><span class="muted small">from environment variables (.env), read-only</span></div>
+  <div class="card-body">
+    {% if settings %}
+    <dl class="meta">
+      <dt>Email server</dt><dd>{% if settings.smtp_host %}{{ settings.smtp_host }}:{{ settings.smtp_port }} ({{ settings.smtp_security }}){% else %}<span class="company-error">not configured (SMTP_HOST)</span>{% endif %}</dd>
+      <dt>Sender</dt><dd>{{ settings.smtp_from or settings.smtp_user or "—" }}</dd>
+      <dt>Run interval</dt><dd>every {{ settings.run_interval_hours | round(1) }} h ± {{ settings.run_jitter_minutes | round(0) | int }} min{% if next_run %} · next {{ next_run | ago }}{% endif %}</dd>
+      <dt>Config file</dt><dd class="mono">{{ settings.config_path }}</dd>
+      <dt>Database</dt><dd class="mono">{{ settings.database_path }}</dd>
+    </dl>
+    {% else %}
+    <p class="muted">Not available.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

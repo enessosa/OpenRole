@@ -1,0 +1,32 @@
+{% macro status_badge(status) -%}
+  {%- if status -%}<span class="badge {{ status }}">{{ status }}</span>
+  {%- else -%}<span class="badge plain">no run yet</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro run_statuses(statuses) -%}
+  <span class="statuses">
+  {%- for s in ["ok", "suspicious", "error"] if statuses[s] -%}
+    <span class="badge {{ s }}">{{ statuses[s] }} {{ s }}</span>
+  {%- else -%}<span class="badge plain">no companies</span>
+  {%- endfor -%}
+  </span>
+{%- endmacro %}
+
+{% macro user_chips(users) -%}
+  {%- for u in users %}<a class="chip" href="/results?user={{ u.id }}">{{ u.name }}</a>{% else %}<span class="muted small">—</span>{% endfor -%}
+{%- endmacro %}
+
+{% macro job_link(job) -%}
+  <a class="row-link" href="{{ job.url }}" target="_blank" rel="noopener noreferrer">{{ job.title }}</a>
+{%- endmacro %}
+
+{% macro pager(page_no, pages, base_query) -%}
+  {%- if pages > 1 -%}
+  <div class="pager">
+    {% set sep = "&" if base_query else "" %}
+    {% if page_no > 1 %}<a class="btn small" href="?{{ base_query }}{{ sep }}page={{ page_no - 1 }}">← Newer</a>{% endif %}
+    <span class="muted small">Page {{ page_no }} of {{ pages }}</span>
+    {% if page_no < pages %}<a class="btn small" href="?{{ base_query }}{{ sep }}page={{ page_no + 1 }}">Older →</a>{% endif %}
+  </div>
+  {%- endif -%}
+{%- endmacro %}

@@ -1,6 +1,7 @@
 """Command line interface: `openrole fetch`, `openrole list`, `openrole run`."""
 
 import logging
+from datetime import datetime
 from typing import Annotated
 
 import typer
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from openrole import __version__
 from openrole.adapters.http import Fetcher, make_client
 from openrole.config import Config, HtmlCompany, Settings, SitemapCompany, load_config
+from openrole.config_store import ConfigStore
 from openrole.db.models import Job, utcnow
 from openrole.db.session import open_database
 from openrole.logs import setup_logging
@@ -109,14 +111,15 @@ def run(
     """Start the service: a run every 3 hours plus the web UI. With --once: one run only."""
     settings = Settings()
     setup_logging(settings.log_level)
-    config = load(settings)
+    store = ConfigStore(load(settings), settings.config_path)
     sessions = open_database(settings.database_path)
     notifier = EmailNotifier(settings)
 
     def one_run() -> None:
+        """Uses the config as it is at the start of the run (the web UI may change it)."""
         with make_client() as client:
             run_once(
-                config,
+                store.config,
                 sessions,
                 Fetcher(client),
                 notifier,
@@ -133,6 +136,18 @@ def run(
         jitter_minutes=settings.run_jitter_minutes,
         last_started=last_run_started(sessions),
     )
-    web = create_app(config, sessions, on_start=scheduler.start, on_stop=scheduler.shutdown)
+
+    def next_run() -> datetime | None:
+        job = scheduler.get_job("run")
+        return job.next_run_time if job else None
+
+    web = create_app(
+        store,
+        sessions,
+        settings=settings,
+        next_run=next_run,
+        on_start=scheduler.start,
+        on_stop=scheduler.shutdown,
+    )
     log.info("web UI on http://%s:%d", settings.web_host, settings.web_port)
     uvicorn.run(web, host=settings.web_host, port=settings.web_port, log_config=None)
