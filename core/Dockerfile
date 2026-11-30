@@ -19,17 +19,21 @@ COPY README.md ./
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-# --- runtime: only Python and the virtual environment ---
+# --- runtime: Python, the virtual environment and headless Chromium ---
 FROM python:3.14-slim
 
+COPY --from=build /app/.venv /app/.venv
+
+# Chromium for companies with render: browser (headless shell only, with its system libraries;
+# libatomic1 is needed by the Playwright driver itself)
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata \
-    && rm -rf /var/lib/apt/lists/* \
+    && apt-get install -y --no-install-recommends tzdata libatomic1 \
+    && /app/.venv/bin/playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* /root/.cache \
     && useradd --system --uid 1000 --create-home openrole \
     && mkdir /data \
     && chown openrole /data
-
-COPY --from=build /app/.venv /app/.venv
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
