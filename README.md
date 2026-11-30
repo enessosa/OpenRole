@@ -47,7 +47,8 @@ https://www.rohde-schwarz.com/…
 - **Keyword matcher** per user: any of the title keywords, plus any of a second keyword list, plus any of the locations. Case-, umlaut- and hyphen-insensitive.
 - **Email via an outbox** with retry; failed sends stay pending and go out with the next run.
 - **Health status per company:** a run with zero roles or a probably truncated list is marked *suspicious* instead of silently deleting roles; errors are recorded per company.
-- **Web UI** (read-only): roles per user, last run and status per company, pending emails.
+- **Web dashboard**: key numbers, every run with its per-company status and the roles that appeared or vanished, all results with search and filters (company, user, open/gone, first seen), company status.
+- **Settings in the browser**: add, edit and remove users (name, email, followed companies, keyword and location filters) with a live preview of matching roles; saved to `config.yaml`, applied from the next run without a restart. Companies are still added in `config.yaml`.
 - **CLI:** fetch and list one company without sending emails, run once, or run as a service.
 
 ## Tech Stack
@@ -59,7 +60,7 @@ https://www.rohde-schwarz.com/…
 | Models and config | Pydantic, pydantic-settings, YAML |
 | Database | SQLite, SQLAlchemy 2, Alembic migrations |
 | Scheduling | APScheduler |
-| Web UI | FastAPI, Jinja2, Pico CSS |
+| Web UI | FastAPI, Jinja2, plain CSS (no build step) |
 | CLI | Typer |
 | Tests and quality | pytest, respx, Ruff |
 | CI/CD | GitHub Actions (lint, tests, Docker build), images on GitHub Container Registry |
@@ -188,7 +189,7 @@ Click a diagram to open it in full size. Overview of all diagrams: [docs/diagram
 - **Suspicious beats silent.** Zero roles or a full result page usually means broken selectors or a truncated list. Such runs keep existing roles instead of marking them as removed, and show up in the web UI.
 - **One container, one volume.** Scheduler, pipeline, notifier and web UI share one process; configuration and database live in `/data`.
 - **Prebuilt images.** The NAS pulls a versioned image from GHCR instead of building from source, the same approach as in [MediaSystem](https://github.com/enessosa/MediaSystem).
-- **Server-rendered web UI.** FastAPI renders Jinja2 templates styled with Pico CSS: no separate frontend project, no JSON API, no build step.
+- **Server-rendered web UI.** FastAPI renders Jinja2 templates with one hand-written stylesheet (light and dark): no separate frontend project, no JSON API, no build step.
 
 The design was written down before the code, phase by phase, in [`docs/phases`](docs/phases): [requirements](docs/phases/1.%20Requirements.md), [specification](docs/phases/2.%20Specification.md), [draft](docs/phases/3.%20Draft.md), [implementation](docs/phases/4.%20Implementation.md), [tests](docs/phases/5.Test%20Integration.md) and [hosting](docs/phases/6.%20Hosting.md).
 
