@@ -1,5 +1,6 @@
 """Read-only queries behind the dashboard pages."""
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -11,6 +12,45 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 from openrole.config import Config, User
 from openrole.db.models import Company, CompanyRun, Job, OutboxEntry, Run
 from openrole.matcher import Matcher, normalize
+
+TITLE_WORD = re.compile(r"[^\W\d_]+(?:[+#]+|\d+)?")
+TITLE_QUALIFIER = re.compile(r"\(\s*(?:[mfwxd](?:[\s/._-]*[mfwxd]){1,3}|all genders)\s*\)")
+TITLE_STOP_WORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "auf",
+        "aus",
+        "bei",
+        "das",
+        "de",
+        "der",
+        "des",
+        "die",
+        "ein",
+        "eine",
+        "for",
+        "fuer",
+        "im",
+        "in",
+        "mit",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "und",
+        "von",
+        "with",
+        "zu",
+        "zum",
+        "zur",
+    ]
+)
+TOP_WORDS = 15
 
 
 @dataclass(frozen=True)
@@ -60,6 +100,39 @@ class ResultRow:
     job: Job
     company: str
     users: list[User] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class JobAnalytics:
+    total: int
+    matched: int
+    all_words: list[tuple[str, int]]
+    matched_words: list[tuple[str, int]]
+
+
+def title_words(title: str) -> set[str]:
+    """Count each normalized word at most once per title."""
+    text = TITLE_QUALIFIER.sub(" ", normalize(title))
+    return {
+        word for word in TITLE_WORD.findall(text) if len(word) >= 2 and word not in TITLE_STOP_WORDS
+    }
+
+
+def job_analytics(rows: list[ResultRow], user_id: str) -> JobAnalytics:
+    all_words: Counter[str] = Counter()
+    matched_words: Counter[str] = Counter()
+    matched = 0
+    for row in rows:
+        words = title_words(row.job.title)
+        all_words.update(words)
+        if any(not user_id or user.id == user_id for user in row.users):
+            matched += 1
+            matched_words.update(words)
+
+    def ranking(counts: Counter[str]) -> list[tuple[str, int]]:
+        return sorted(counts.items(), key=lambda entry: (-entry[1], entry[0]))[:TOP_WORDS]
+
+    return JobAnalytics(len(rows), matched, ranking(all_words), ranking(matched_words))
 
 
 def matchers(config: Config) -> list[tuple[User, Matcher]]:

@@ -49,6 +49,7 @@ https://www.rohde-schwarz.com/…
 - **Email via an outbox** with retry; failed sends stay pending and go out with the next run.
 - **Health status per company:** a run with zero roles or a probably truncated list is marked *suspicious* instead of silently deleting roles; errors are recorded per company.
 - **Web dashboard**: key numbers, every run with its per-company status and the roles that appeared or vanished, all results with search and filters (company, user, open/gone, first seen), company status.
+- **Job analytics**: compare the most common title words across stored roles and roles matching saved user filters. Start with open roles or include removed roles, and compare matches for any user or a specific user.
 - **Settings in the browser**: add, edit and remove users (name, email, followed companies, keyword and location filters) with a live preview of matching roles; saved to `config.yaml`, applied from the next run without a restart. Companies are still added in `config.yaml`.
 - **CLI:** fetch and list one company without sending emails, run once, or run as a service.
 
