@@ -74,20 +74,26 @@ class HtmlAdapter:
         for index in range(max_pages):
             url = page_url(company, index)
             log.info("%s: fetching %s", company.id, url)
-            try:
-                html = self.fetcher.get_text(url, company.request_delay)
-            except httpx.HTTPStatusError as error:
-                if index > 0 and error.response.status_code == 404:
-                    break  # some sites answer pages after the last one with 404
-                raise
-            new = [job for job in parse_jobs(html, company) if job.source_id not in jobs]
+            if company.render == "browser":
+                rendered = self.fetcher.render(url, company)
+                htmls = rendered.pages
+                truncated = truncated or rendered.more_left
+            else:
+                try:
+                    htmls = [self.fetcher.get_text(url, company.request_delay)]
+                except httpx.HTTPStatusError as error:
+                    if index > 0 and error.response.status_code == 404:
+                        break  # some sites answer pages after the last one with 404
+                    raise
+            found = [job for html in htmls for job in parse_jobs(html, company)]
+            new = [job for job in found if job.source_id not in jobs]
             log.info("%s: page %d has %d new role(s)", company.id, index + 1, len(new))
             if not new:
                 break
             for job in new:
                 jobs.setdefault(job.source_id, job)
         else:
-            truncated = company.pagination is not None
+            truncated = truncated or company.pagination is not None
         if company.max_results is not None and len(jobs) >= company.max_results:
             truncated = True
         return FetchResult(jobs=list(jobs.values()), truncated=truncated)

@@ -53,6 +53,29 @@ def test_fixed_location_and_location_field_exclude_each_other() -> None:
     assert company.fixed_location == "München"
 
 
+def test_render_defaults_to_http() -> None:
+    assert HtmlCompany.model_validate(MTU).render == "http"
+
+
+def test_browser_options() -> None:
+    company = HtmlCompany.model_validate(
+        {**MTU, "render": "browser", "load_more": "button.more", "max_clicks": 5}
+    )
+    assert (company.load_more, company.max_clicks, company.wait_for) == ("button.more", 5, None)
+
+
+def test_browser_options_need_render_browser() -> None:
+    with pytest.raises(ValidationError, match="load_more only work with render: browser"):
+        HtmlCompany.model_validate({**MTU, "load_more": "button.more"})
+
+
+def test_load_more_and_next_page_exclude_each_other() -> None:
+    with pytest.raises(ValidationError, match="either load_more or next_page"):
+        HtmlCompany.model_validate(
+            {**MTU, "render": "browser", "load_more": "button.more", "next_page": "button.next"}
+        )
+
+
 def test_example_config_is_valid() -> None:
     config = load_config(CORE / "config.example.yaml")
     assert [c.id for c in config.companies] == [

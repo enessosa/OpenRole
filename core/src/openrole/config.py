@@ -68,11 +68,41 @@ class HtmlCompany(Strict):
     fixed_location: str | None = Field(default=None, min_length=1)
     """Location of every role, for a search URL that already filters by location
     (e.g. adesso lists only the first of several locations)."""
+    render: Literal["http", "browser"] = "http"
+    """`http`: download the HTML. `browser`: open the page in headless Chromium, so roles that
+    JavaScript loads are in the HTML too (slower; only for pages that need it)."""
+    wait_for: str | None = None
+    """browser: CSS selector to wait for before reading the page (none: `item`)."""
+    dismiss: str | None = None
+    """browser: CSS selector of a button to click first if it shows up, e.g. a cookie banner."""
+    load_more: str | None = None
+    """browser: CSS selector of a "load more" button that adds roles to the list; clicked
+    until it disappears."""
+    next_page: str | None = None
+    """browser: CSS selector of a "next page" button that replaces the list; every page is
+    read, until the button disappears or is disabled."""
+    max_clicks: int = Field(default=20, ge=1)
+    """browser: at most this many clicks on `load_more` or `next_page`; still more then means
+    truncated."""
 
     @model_validator(mode="after")
     def one_location_source(self) -> HtmlCompany:
         if self.fixed_location is not None and self.fields.location is not None:
             raise ValueError("use either fixed_location or fields.location, not both")
+        return self
+
+    @model_validator(mode="after")
+    def browser_options_need_browser(self) -> HtmlCompany:
+        if self.render != "browser":
+            used = [
+                name
+                for name in ("wait_for", "dismiss", "load_more", "next_page", "max_clicks")
+                if getattr(self, name) != type(self).model_fields[name].default
+            ]
+            if used:
+                raise ValueError(f"{', '.join(used)} only work with render: browser")
+        if self.load_more is not None and self.next_page is not None:
+            raise ValueError("use either load_more or next_page, not both")
         return self
 
 

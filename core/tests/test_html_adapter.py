@@ -3,7 +3,7 @@ import pytest
 import respx
 
 from openrole.adapters.html import HtmlAdapter, parse_jobs
-from openrole.adapters.http import USER_AGENT, Fetcher, make_client
+from openrole.adapters.http import USER_AGENT, Fetcher, Rendered, RobotsDisallowed, make_client
 from openrole.config import HtmlCompany
 
 MTU = HtmlCompany.model_validate(
@@ -172,3 +172,65 @@ def test_fixed_location_applies_to_every_role() -> None:
     del data["fields"]["location"]
     company = HtmlCompany.model_validate({**data, "fixed_location": "München"})
     assert [job.location for job in parse_jobs(PAGE, company)] == ["München"]
+
+
+class FakeBrowser:
+    """Answers render() with prepared pages and records the URLs."""
+
+    def __init__(self, *pages: Rendered) -> None:
+        self.pages = list(pages)
+        self.urls: list[str] = []
+
+    def render(self, url: str, company: HtmlCompany, pause: object) -> Rendered:
+        self.urls.append(url)
+        return self.pages.pop(0)
+
+
+@respx.mock
+def test_browser_pages_are_parsed_like_downloaded_ones() -> None:
+    respx.get("https://acme.example/robots.txt").mock(return_value=httpx.Response(404))
+    page_route = respx.get(url__startswith="https://acme.example/jobs")
+    browser = FakeBrowser(Rendered([page(1, 2)]))
+    with make_client() as client:
+        result = HtmlAdapter(Fetcher(client, browser=browser)).fetch_jobs(company(render="browser"))
+    assert [job.source_id for job in result.jobs] == ["1", "2"]
+    assert not result.truncated
+    assert browser.urls == ["https://acme.example/jobs?q=Werkstudent"]
+    assert not page_route.called  # the page itself is never downloaded
+
+
+@respx.mock
+def test_load_more_left_means_truncated() -> None:
+    respx.get("https://acme.example/robots.txt").mock(return_value=httpx.Response(404))
+    browser = FakeBrowser(Rendered([page(1)], more_left=True))
+    acme = company(render="browser", load_more="button.more")
+    with make_client() as client:
+        assert HtmlAdapter(Fetcher(client, browser=browser)).fetch_jobs(acme).truncated
+
+
+@respx.mock
+def test_browser_respects_robots_txt() -> None:
+    respx.get("https://acme.example/robots.txt").mock(
+        return_value=httpx.Response(200, text="User-agent: *\nDisallow: /jobs")
+    )
+    browser = FakeBrowser(Rendered([page(1)]))
+    with make_client() as client, pytest.raises(RobotsDisallowed):
+        HtmlAdapter(Fetcher(client, browser=browser)).fetch_jobs(company(render="browser"))
+    assert browser.urls == []
+
+
+@respx.mock
+def test_render_browser_without_browser_fails() -> None:
+    respx.get("https://acme.example/robots.txt").mock(return_value=httpx.Response(404))
+    with make_client() as client, pytest.raises(RuntimeError, match="no browser"):
+        HtmlAdapter(Fetcher(client)).fetch_jobs(company(render="browser"))
+
+
+@respx.mock
+def test_every_rendered_page_is_parsed() -> None:
+    respx.get("https://acme.example/robots.txt").mock(return_value=httpx.Response(404))
+    browser = FakeBrowser(Rendered([page(1, 2), page(3), page(3)]))
+    acme = company(render="browser", next_page="button.next")
+    with make_client() as client:
+        result = HtmlAdapter(Fetcher(client, browser=browser)).fetch_jobs(acme)
+    assert [job.source_id for job in result.jobs] == ["1", "2", "3"]

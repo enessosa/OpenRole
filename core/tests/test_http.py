@@ -1,8 +1,11 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 import respx
 
-from openrole.adapters.http import Fetcher, RobotsDisallowed, make_client
+from openrole.adapters.http import Fetcher, Rendered, RobotsDisallowed, make_client
+from openrole.config import HtmlCompany
 
 ROBOTS = "https://example.com/robots.txt"
 PAGE = "https://example.com/jobs"
@@ -136,3 +139,37 @@ def test_not_found_is_not_retried() -> None:
         fake_fetcher(client, fake).get_text(PAGE)
     assert page.call_count == 1
     assert fake.sleeps == []
+
+
+class PausingBrowser:
+    """Calls `pause` like the real browser: once for the page, once per click."""
+
+    def __init__(self, clicks: int) -> None:
+        self.clicks = clicks
+
+    def render(self, url: str, company: HtmlCompany, pause: Callable[[], None]) -> Rendered:
+        for _ in range(1 + self.clicks):
+            pause()
+        return Rendered(["<html></html>"])
+
+
+@respx.mock
+def test_render_waits_delay_before_page_and_each_click() -> None:
+    respx.get(ROBOTS).mock(return_value=httpx.Response(404))
+    fake = FakeTime()
+    company = HtmlCompany.model_validate(
+        {
+            "id": "acme",
+            "name": "Acme",
+            "source": "html",
+            "url": PAGE,
+            "item": "li",
+            "fields": {"source_id": {}, "title": {}, "url": {}},
+            "render": "browser",
+            "request_delay": 5,
+        }
+    )
+    with make_client() as client:
+        fetcher = Fetcher(client, sleep=fake.sleep, clock=fake.clock, browser=PausingBrowser(2))
+        fetcher.render(PAGE, company)
+    assert fake.sleeps == [5, 5, 5]  # robots.txt, page, click, click: 5 s between each pair
