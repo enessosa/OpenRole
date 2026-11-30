@@ -42,6 +42,7 @@ https://www.rohde-schwarz.com/…
 ## Features
 
 - **Two adapters, configured in YAML:** `html` reads any career page with CSS selectors (optional regex, pagination, result limits, fixed location); `sitemap` reads SAP SuccessFactors job sitemaps.
+- **Browser rendering** for career pages that load their roles with JavaScript: `render: browser` opens the page in headless Chromium, can dismiss a cookie banner and click through "load more" or "next page" buttons ([syntax](docs/phases/3.%20Draft.md#browser-rendering-render-browser)).
 - **Polite fetching:** `robots.txt` is checked per site, a delay per company is respected (e.g. `Crawl-delay`), network errors and 5xx are retried with backoff, and the user agent names the project.
 - **Change detection** per company, including roles that disappear and come back.
 - **Keyword matcher** per user: any of the title keywords, plus any of a second keyword list, plus any of the locations. Case-, umlaut- and hyphen-insensitive.
@@ -56,7 +57,7 @@ https://www.rohde-schwarz.com/…
 | Area | Technology |
 |---|---|
 | Language | Python 3.14, uv |
-| HTTP and parsing | httpx, selectolax (HTML), standard library (XML, robots.txt) |
+| HTTP and parsing | httpx, selectolax (HTML), Playwright + headless Chromium (JavaScript pages), standard library (XML, robots.txt) |
 | Models and config | Pydantic, pydantic-settings, YAML |
 | Database | SQLite, SQLAlchemy 2, Alembic migrations |
 | Scheduling | APScheduler |
@@ -110,6 +111,7 @@ Step-by-step setup, backups and updates: [core/README.md](core/README.md#deploy-
 ### Running the checks
 
 ```bash
+uv run playwright install chromium   # once, for the browser tests (skipped without it)
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
