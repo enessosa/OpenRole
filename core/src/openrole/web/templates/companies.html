@@ -1,28 +1,30 @@
 {% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}Companies{% endblock %}
 {% block content %}
-<h1>Companies</h1>
-<table>
-  <thead><tr><th>Company</th><th>Last run (UTC)</th><th>Status</th><th>Roles found</th><th>Open roles</th><th>Error</th></tr></thead>
-  <tbody>
-    {% for c in companies %}
-    <tr>
-      <td>{{ c.name }}</td>
-      <td>{{ c.last_run.strftime("%Y-%m-%d %H:%M") if c.last_run else "no run yet" }}</td>
-      <td>{{ c.status or "" }}</td>
-      <td>{{ c.roles_found if c.roles_found is not none else "" }}</td>
-      <td>{{ c.open_roles }}</td>
-      <td>{{ c.error or "" }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-<h2>Pending emails</h2>
-<table>
-  <thead><tr><th>User</th><th>Pending roles</th><th>Last error</th></tr></thead>
-  <tbody>
-    {% for p in pending %}
-    <tr><td>{{ p.user }}</td><td>{{ p.count }}</td><td>{{ p.last_error or "" }}</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="page-head">
+  <div>
+    <h1>Companies</h1>
+    <p class="sub">Status of each career page in its last run. Adding companies is done in config.yaml for now.</p>
+  </div>
+</div>
+<div class="grid cards">
+  {% for c in companies %}
+  <section class="card company">
+    <div class="company-top">
+      <span class="company-name">{{ c.name }}</span>
+      {{ status_badge(c.status) }}
+    </div>
+    <div><span class="company-num">{{ c.open_roles }}</span> <span class="muted">open roles</span></div>
+    <div class="small muted">
+      Last run: {{ c.last_run | local if c.last_run else "no run yet" }}{% if c.roles_found is not none %} · {{ c.roles_found }} found{% endif %}
+    </div>
+    {% if c.error %}<div class="{{ 'company-error' if c.status == 'error' else 'small muted' }}">{{ c.error }}</div>{% endif %}
+    <div class="small">
+      {% for name in c.followers %}<span class="chip grey">{{ name }}</span>{% else %}<span class="muted">No user follows it</span>{% endfor %}
+    </div>
+    <div><a class="small" href="/results?company={{ c.id }}">Show roles →</a></div>
+  </section>
+  {% endfor %}
+</div>
 {% endblock %}

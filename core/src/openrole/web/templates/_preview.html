@@ -1,0 +1,13 @@
+{% if not companies %}
+<div class="empty">Choose at least one company.</div>
+{% else %}
+<div class="card-body"><span class="kpi-value">{{ count }}</span> <span class="muted">open role(s) match right now</span></div>
+{% if rows %}
+<ul class="list">
+  {% for r in rows %}
+  <li><a class="row-link" href="{{ r.job.url }}" target="_blank" rel="noopener noreferrer">{{ r.job.title }}</a><div class="small muted">{{ r.company }}{% if r.job.location %} · {{ r.job.location }}{% endif %}</div></li>
+  {% endfor %}
+</ul>
+{% if count > rows | length %}<div class="card-body small muted">… and {{ count - rows | length }} more</div>{% endif %}
+{% endif %}
+{% endif %}

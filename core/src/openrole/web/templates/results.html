@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import user_chips, job_link, pager %}
+{% block title %}Results{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Results</h1>
+    <p class="sub">{{ total }} role(s){% if query.user %} matching the filters of {{ config.user(query.user).name if config.user(query.user) else query.user }}{% endif %}, newest first</p>
+  </div>
+</div>
+
+<section class="card">
+  <form class="filters" method="get" action="/results">
+    <div class="grow">
+      <label for="q">Search</label>
+      <input id="q" type="search" name="q" value="{{ query.q }}" placeholder="Title, location or company">
+    </div>
+    <div>
+      <label for="company">Company</label>
+      <select id="company" name="company">
+        <option value="">All companies</option>
+        {% for c in config.companies %}<option value="{{ c.id }}"{% if c.id == query.company %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="user">Matches user</label>
+      <select id="user" name="user">
+        <option value="">Anyone or no one</option>
+        {% for u in config.users %}<option value="{{ u.id }}"{% if u.id == query.user %} selected{% endif %}>{{ u.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="state">Status</label>
+      <select id="state" name="state">
+        {% for value, label in [("open", "Open"), ("removed", "Gone"), ("all", "All")] %}
+        <option value="{{ value }}"{% if value == query.state %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="since">First seen</label>
+      <select id="since" name="since">
+        {% for value, label in [("", "Any time"), ("1", "Last 24 h"), ("7", "Last 7 days"), ("30", "Last 30 days")] %}
+        <option value="{{ value }}"{% if value == since %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="submit">Apply</button>
+      <a class="btn" href="/results">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Role</th><th>Company</th><th>Location</th><th>First seen</th><th>Matches</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr{% if r.job.removed_at %} class="removed"{% endif %}>
+          <td>{{ job_link(r.job) }}{% if r.job.removed_at %}<div class="small">gone since {{ r.job.removed_at | local("%Y-%m-%d") }}</div>{% elif r.job.appearance > 1 %}<div class="small muted">listed again (×{{ r.job.appearance }})</div>{% endif %}</td>
+          <td class="nowrap">{{ r.company }}</td>
+          <td class="small">{{ r.job.location or "—" }}</td>
+          <td class="nowrap small">{{ r.job.first_seen | local("%Y-%m-%d") }}<div class="muted">{{ r.job.first_seen | ago }}</div></td>
+          <td>{{ user_chips(r.users) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(page_no, pages, base_query) }}
+  {% else %}
+  <div class="empty">No roles match these filters.</div>
+  {% endif %}
+</section>
+{% endblock %}

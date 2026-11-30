@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, run_statuses, job_link %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Run #{{ run.id }}</h1>
+    <p class="sub">{{ run.started_at | local("%Y-%m-%d %H:%M:%S") }} · {{ duration(run.started_at, run.finished_at) }}</p>
+  </div>
+  <div class="actions">
+    {% if newer %}<a class="btn small" href="/runs/{{ newer }}">← Newer</a>{% endif %}
+    <a class="btn small" href="/runs">All runs</a>
+    {% if older %}<a class="btn small" href="/runs/{{ older }}">Older →</a>{% endif %}
+  </div>
+</div>
+
+<div class="grid kpis">
+  <div class="card kpi"><div class="kpi-label">Companies</div><div class="kpi-value">{{ companies | length }}</div><div class="kpi-note">{{ run_statuses(run.statuses) }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Roles found</div><div class="kpi-value">{{ run.roles_found }}</div><div class="kpi-note">listed on the career pages</div></div>
+  <div class="card kpi"><div class="kpi-label">New roles</div><div class="kpi-value">{{ new | length }}</div><div class="kpi-note">first seen in this run</div></div>
+  <div class="card kpi"><div class="kpi-label">Gone</div><div class="kpi-value">{{ removed | length }}</div><div class="kpi-note">no longer listed</div></div>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Companies</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Company</th><th>Status</th><th class="num">Roles found</th><th>Message</th></tr></thead>
+      <tbody>
+        {% for c in companies %}
+        <tr>
+          <td><a class="row-link" href="/results?company={{ c.company_id }}">{{ c.name }}</a></td>
+          <td>{{ status_badge(c.status) }}</td>
+          <td class="num">{{ c.roles_found }}</td>
+          <td class="small {{ 'company-error' if c.status == 'error' else 'muted' }}">{{ c.error or "" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="empty">No company was fetched in this run.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid two spaced">
+  <section class="card">
+    <div class="card-head"><h2>New roles</h2><span class="muted small">{{ new | length }}</span></div>
+    {% if new %}
+    <ul class="list">
+      {% for job, company in new %}
+      <li><div>{{ job_link(job) }}</div><div class="small muted">{{ company }}{% if job.location %} · {{ job.location }}{% endif %}</div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">No new roles.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Gone</h2><span class="muted small">{{ removed | length }}</span></div>
+    {% if removed %}
+    <ul class="list">
+      {% for job, company in removed %}
+      <li><div>{{ job_link(job) }}</div><div class="small muted">{{ company }}{% if job.location %} · {{ job.location }}{% endif %}</div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">No role disappeared.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

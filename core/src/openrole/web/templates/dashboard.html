@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, run_statuses, user_chips, job_link %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="sub">{{ config.companies | length }} companies watched for {{ config.users | length }} user(s)</p>
+  </div>
+  <a class="btn" href="/results">All results →</a>
+</div>
+
+<div class="grid kpis">
+  <div class="card kpi">
+    <div class="kpi-label">Open roles</div>
+    <div class="kpi-value">{{ open_roles }}</div>
+    <div class="kpi-note">across all companies</div>
+  </div>
+  <a class="card kpi kpi-link" href="/results?since=7">
+    <div class="kpi-label">New this week</div>
+    <div class="kpi-value">{{ newest_total }}</div>
+    <div class="kpi-note">first seen in the last 7 days</div>
+  </a>
+  <div class="card kpi">
+    <div class="kpi-label">Last run</div>
+    <div class="kpi-value">{{ last_run.started_at | ago if last_run else "—" }}</div>
+    <div class="kpi-note">
+      {% if last_run %}{{ last_run.started_at | local }} · {{ duration(last_run.started_at, last_run.finished_at) }}{% else %}no run yet{% endif %}
+    </div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label">Next run</div>
+    <div class="kpi-value">{{ next_run | ago if next_run else "—" }}</div>
+    <div class="kpi-note">{{ next_run | local if next_run else "scheduler not running" }}</div>
+  </div>
+  <a class="card kpi kpi-link {{ 'warn' if problems else '' }}" href="/companies">
+    <div class="kpi-label">Companies with issues</div>
+    <div class="kpi-value">{{ problems | length }}</div>
+    <div class="kpi-note">{{ "suspicious or error in last run" if problems else "all fine" }}</div>
+  </a>
+  <a class="card kpi kpi-link {{ 'err' if pending | selectattr('last_error') | list else ('warn' if pending_total else '') }}" href="/settings">
+    <div class="kpi-label">Pending emails</div>
+    <div class="kpi-value">{{ pending_total }}</div>
+    <div class="kpi-note">{{ "sending failed, see Settings" if pending | selectattr('last_error') | list else "roles waiting to be sent" }}</div>
+  </a>
+</div>
+
+<div class="grid two">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>New roles this week</h2><a class="small" href="/results?since=7">Show all {{ newest_total }}</a></div>
+      {% if newest %}
+      <ul class="list">
+        {% for r in newest %}
+        <li>
+          <div>{{ job_link(r.job) }}</div>
+          <div class="small muted">{{ r.company }}{% if r.job.location %} · {{ r.job.location }}{% endif %} · {{ r.job.first_seen | ago }}</div>
+          {% if r.users %}<div>{{ user_chips(r.users) }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty">No new roles in the last 7 days.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>Latest runs</h2><a class="small" href="/runs">All runs</a></div>
+      {% if runs %}
+      <ul class="list">
+        {% for run in runs %}
+        <li>
+          <div class="company-top">
+            <a class="row-link" href="/runs/{{ run.id }}">Run #{{ run.id }}</a>
+            <span class="small muted">{{ run.started_at | local }}</span>
+          </div>
+          <div class="company-top small">
+            {{ run_statuses(run.statuses) }}
+            <span class="muted">+{{ run.new_roles }} new · −{{ run.removed_roles }} gone</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty">No run yet. The first run starts with the service.</div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Companies</h2><a class="small" href="/companies">Details</a></div>
+      <ul class="list">
+        {% for c in companies %}
+        <li class="company-top">
+          <span><a class="row-link" href="/results?company={{ c.id }}">{{ c.name }}</a> <span class="muted small">{{ c.open_roles }} open</span></span>
+          {{ status_badge(c.status) }}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

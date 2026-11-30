@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run_statuses, pager %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Runs</h1>
+    <p class="sub">{{ total }} run(s) so far. Each run fetches every company once and emails new matches.</p>
+  </div>
+</div>
+<section class="card">
+  {% if runs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Started</th><th>Duration</th><th>Companies</th><th class="num">Roles found</th><th class="num">New</th><th class="num">Gone</th></tr></thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td><a class="row-link" href="/runs/{{ run.id }}">#{{ run.id }}</a></td>
+          <td class="nowrap">{{ run.started_at | local }} <span class="muted small">({{ run.started_at | ago }})</span></td>
+          <td class="nowrap">{{ duration(run.started_at, run.finished_at) }}</td>
+          <td>{{ run_statuses(run.statuses) }}</td>
+          <td class="num">{{ run.roles_found }}</td>
+          <td class="num">{{ run.new_roles }}</td>
+          <td class="num">{{ run.removed_roles }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(page_no, pages, "") }}
+  {% else %}
+  <div class="empty">No run yet.</div>
+  {% endif %}
+</section>
+{% endblock %}
