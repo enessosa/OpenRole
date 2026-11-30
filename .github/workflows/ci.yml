@@ -35,8 +35,13 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
 
+      - name: Install Chromium for the browser tests
+        run: uv run playwright install --with-deps --only-shell chromium
+
       - name: Tests
         run: uv run pytest
+        env:
+          OPENROLE_REQUIRE_BROWSER: "1"   # fail instead of skip if Chromium is missing
 
   docker:
     name: Docker build

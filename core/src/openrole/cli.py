@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from openrole import __version__
+from openrole.adapters.browser import Browser
 from openrole.adapters.http import Fetcher, make_client
 from openrole.config import Config, HtmlCompany, Settings, SitemapCompany, load_config
 from openrole.config_store import ConfigStore
@@ -67,9 +68,9 @@ def fetch(company_id: CompanyArg) -> None:
     config = load(settings)
     company = find_company(config, company_id)
     sessions = open_database(settings.database_path)
-    with sessions() as session, make_client() as client:
+    with sessions() as session, make_client() as client, Browser() as browser:
         sync_config(session, config)
-        outcome = fetch_and_store(session, company, Fetcher(client), utcnow())
+        outcome = fetch_and_store(session, company, Fetcher(client, browser=browser), utcnow())
     if outcome.status == ERROR:
         typer.echo(f"Error: {outcome.error}", err=True)
         raise typer.Exit(1)
@@ -117,11 +118,11 @@ def run(
 
     def one_run() -> None:
         """Uses the config as it is at the start of the run (the web UI may change it)."""
-        with make_client() as client:
+        with make_client() as client, Browser() as browser:
             run_once(
                 store.config,
                 sessions,
-                Fetcher(client),
+                Fetcher(client, browser=browser),
                 notifier,
                 retry_seconds=settings.send_retry_seconds,
             )

@@ -5,12 +5,14 @@ Honest user agent, timeout, robots.txt check, delay per site and retries on temp
 
 import time
 from collections.abc import Callable
+from typing import NamedTuple, Protocol
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
 from openrole import __version__
+from openrole.config import HtmlCompany
 
 USER_AGENT = (
     f"Mozilla/5.0 (compatible; OpenRole/{__version__}; +https://github.com/enessosa/OpenRole)"
@@ -23,6 +25,25 @@ BACKOFF_SECONDS = 1.0
 
 class RobotsDisallowed(Exception):
     """robots.txt does not allow OpenRole to fetch this URL."""
+
+
+class Rendered(NamedTuple):
+    """HTML after JavaScript ran: one entry per page (several with `next_page`).
+
+    `more_left`: after `max_clicks` the "load more"/"next page" button was still there.
+    """
+
+    pages: list[str]
+    more_left: bool = False
+
+
+class Renderer(Protocol):
+    """Opens pages in a browser (see adapters/browser.py)."""
+
+    def render(self, url: str, company: HtmlCompany, pause: Callable[[], None]) -> Rendered:
+        """Load `url`, run its JavaScript and return the HTML; calls `pause` before each
+        request it starts itself (the page load and every click)."""
+        ...
 
 
 def make_client() -> httpx.Client:
@@ -52,8 +73,10 @@ class Fetcher:
         client: httpx.Client,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        browser: Renderer | None = None,
     ) -> None:
         self.client = client
+        self.browser = browser
         self.sleep = sleep
         self.clock = clock
         self.robots: dict[str, RobotFileParser] = {}
@@ -66,6 +89,20 @@ class Fetcher:
         response = self.request(url, delay)
         response.raise_for_status()
         return response.text
+
+    def render(self, url: str, company: HtmlCompany) -> Rendered:
+        """Open a page in the browser; same robots.txt check and delay as `get_text`."""
+        if self.browser is None:
+            raise RuntimeError("no browser available for render: browser")
+        if not self.allowed(url, company.request_delay):
+            raise RobotsDisallowed(url)
+        site = site_of(url)
+
+        def pause() -> None:
+            self.wait(site, company.request_delay)
+            self.last_request[site] = self.clock()
+
+        return self.browser.render(url, company, pause)
 
     def allowed(self, url: str, delay: float) -> bool:
         site = site_of(url)
@@ -99,12 +136,16 @@ class Fetcher:
     def send(self, url: str, delay: float) -> httpx.Response:
         """One GET, after waiting until `delay` seconds have passed since the last one."""
         site = site_of(url)
+        self.wait(site, delay)
+        try:
+            return self.client.get(url)
+        finally:
+            self.last_request[site] = self.clock()
+
+    def wait(self, site: str, delay: float) -> None:
+        """Sleep until `delay` seconds have passed since the last request to `site`."""
         last = self.last_request.get(site)
         if last is not None:
             remaining = delay - (self.clock() - last)
             if remaining > 0:
                 self.sleep(remaining)
-        try:
-            return self.client.get(url)
-        finally:
-            self.last_request[site] = self.clock()

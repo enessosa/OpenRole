@@ -97,6 +97,23 @@ companies:
       url: { selector: a.accordion-table-list-item-title-link, attr: href }
     max_results: 30   # the page shows at most 30 roles; 30 means "possibly truncated"
 
+  # A page that loads its roles with JavaScript: opened in headless Chromium (render: browser).
+  # Not active in this example; syntax: docs/phases/3. Draft.md#browser-rendering-render-browser
+  # - id: capgemini
+  #   name: Capgemini
+  #   source: html
+  #   render: browser
+  #   url: https://www.capgemini.com/de-de/karriere/jobs/?country_code=de-de%2CDE&keyword=werkstudent
+  #   item: 'li[class*="JobRow-module__job-card-wrapper"]'
+  #   fields:
+  #     source_id: { selector: a, attr: href, pattern: '/jobs/(\d+)' }
+  #     title: { selector: 'div[class*="JobRow-module__title"]' }
+  #     location: { selector: 'div[class*="JobRow-module__location"]' }
+  #     url: { selector: a, attr: href }
+  #   dismiss: '#truste-consent-required'                      # cookie banner: "Alle ablehnen"
+  #   next_page: 'button[class*="Pagination-module__next"]'    # 11 roles per page
+  #   request_delay: 5
+
 users:
   - id: user-a
     name: User A
