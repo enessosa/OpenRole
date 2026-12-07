@@ -131,9 +131,20 @@ def test_reappearing_role_is_sent_again(sessions: sessionmaker[Session]) -> None
     run(make_config(), sessions, Sources(acme=[role("1"), role("2")]), notifier, clock)
     clock.advance()
     run(make_config(), sessions, Sources(acme=[role("2")]), notifier, clock)
-    clock.advance()
+    clock.advance(hours=72)
     run(make_config(), sessions, Sources(acme=[role("1"), role("2")]), notifier, clock)
     assert titles(notifier, "a") == [["Werkstudent", "Werkstudent"], ["Werkstudent"]]
+
+
+def test_role_missing_from_one_run_is_not_sent_again(sessions: sessionmaker[Session]) -> None:
+    # Unstable paging (seen with PwC): a role is missing from one run and back in the next.
+    notifier, clock = FakeNotifier(), Clock()
+    run(make_config(), sessions, Sources(acme=[role("1"), role("2")]), notifier, clock)
+    clock.advance()
+    run(make_config(), sessions, Sources(acme=[role("2")]), notifier, clock)
+    clock.advance()
+    run(make_config(), sessions, Sources(acme=[role("1"), role("2")]), notifier, clock)
+    assert titles(notifier, "a") == [["Werkstudent", "Werkstudent"]]
 
 
 def test_failed_company_removes_nothing_and_others_continue(

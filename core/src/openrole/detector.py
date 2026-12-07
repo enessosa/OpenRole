@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +11,14 @@ from openrole.db.models import Job as JobRow
 from openrole.models import Job
 
 log = logging.getLogger(__name__)
+
+REAPPEAR_AFTER = timedelta(days=3)
+"""A removed role counts as back again (and is reported again) only after being gone this long.
+
+Some career pages page through results in an unstable order, so a role can be missing from a
+single fetch and show up in the next one. Without this grace period every such gap would send
+the same role again.
+"""
 
 
 @dataclass(frozen=True)
@@ -31,9 +39,10 @@ def apply_fetch(
 ) -> Changes:
     """Store the fetched roles of one company and return what changed.
 
-    New roles are inserted. A removed role that shows up again gets `appearance` + 1, so it is
-    reported again. Open roles missing from the fetch are marked as removed only if
-    `remove_missing` is set, i.e. only after a successful fetch (FR-03).
+    New roles are inserted. A removed role that shows up again after at least `REAPPEAR_AFTER`
+    gets `appearance` + 1, so it is reported again; one that was gone for a shorter time is just
+    open again under its old appearance. Open roles missing from the fetch are marked as removed
+    only if `remove_missing` is set, i.e. only after a successful fetch (FR-03).
     """
     stored = {
         row.source_id: row
@@ -61,11 +70,12 @@ def apply_fetch(
             )
             new += 1
             continue
-        if row.removed_at is not None:
+        if row.removed_at is not None and now - row.removed_at >= REAPPEAR_AFTER:
             row.removed_at = None
             row.appearance += 1
             reappeared += 1
         else:
+            row.removed_at = None
             still_open += 1
         row.url, row.title, row.location, row.last_seen = job.url, job.title, job.location, now
 

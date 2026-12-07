@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from openrole.db.models import Company
 from openrole.db.models import Job as JobRow
-from openrole.detector import apply_fetch
+from openrole.detector import REAPPEAR_AFTER, apply_fetch
 from openrole.models import Job
 
 T0 = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
@@ -65,10 +65,32 @@ def test_reappearing_role_gets_new_appearance(sessions: sessionmaker[Session]) -
     session = setup(sessions)
     apply_fetch(session, "acme", [job("1")], T0, remove_missing=True)
     apply_fetch(session, "acme", [], T1, remove_missing=True)
-    changes = apply_fetch(session, "acme", [job("1")], T2, remove_missing=True)
+    changes = apply_fetch(session, "acme", [job("1")], T1 + REAPPEAR_AFTER, remove_missing=True)
     assert changes.reappeared == 1
     row = rows(session)["1"]
     assert (row.removed_at, row.appearance) == (None, 2)
+
+
+def test_role_missing_briefly_keeps_its_appearance(sessions: sessionmaker[Session]) -> None:
+    # Unstable paging: a role drops out of one fetch and is back in the next.
+    session = setup(sessions)
+    apply_fetch(session, "acme", [job("1")], T0, remove_missing=True)
+    apply_fetch(session, "acme", [], T1, remove_missing=True)
+    assert rows(session)["1"].removed_at == T1
+    changes = apply_fetch(session, "acme", [job("1")], T2, remove_missing=True)
+    assert (changes.reappeared, changes.still_open) == (0, 1)
+    row = rows(session)["1"]
+    assert (row.removed_at, row.appearance, row.last_seen) == (None, 1, T2)
+
+
+def test_gap_just_under_grace_period_is_not_reported(sessions: sessionmaker[Session]) -> None:
+    session = setup(sessions)
+    apply_fetch(session, "acme", [job("1")], T0, remove_missing=True)
+    apply_fetch(session, "acme", [], T1, remove_missing=True)
+    later = T1 + REAPPEAR_AFTER - timedelta(minutes=1)
+    changes = apply_fetch(session, "acme", [job("1")], later, remove_missing=True)
+    assert changes.reappeared == 0
+    assert rows(session)["1"].appearance == 1
 
 
 def test_duplicate_ids_in_one_fetch_are_stored_once(sessions: sessionmaker[Session]) -> None:

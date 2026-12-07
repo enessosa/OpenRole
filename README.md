@@ -35,7 +35,7 @@ https://www.rohde-schwarz.com/…
 
 1. **Schedule:** every 3 hours (plus up to 10 minutes of random jitter), a run starts.
 2. **Fetch:** each company is fetched once per run, no matter how many users follow it. An adapter returns its open roles in one common format: ID, title, location, link.
-3. **Detect changes:** new roles are stored; roles that disappear are marked as removed, and a role that comes back is reported again.
+3. **Detect changes:** new roles are stored; roles that disappear are marked as removed, and a role that comes back after at least three days is reported again (shorter gaps, e.g. from unstable paging, are ignored).
 4. **Match:** open roles are checked against each user's filters (keywords in the title, location).
 5. **Notify:** matches go into an outbox per user. One email per user and run; nothing is lost and nothing is sent twice.
 
