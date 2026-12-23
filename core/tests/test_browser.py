@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from playwright.sync_api import sync_playwright
 
+from openrole.adapters import browser as browser_module
 from openrole.adapters.browser import Browser
 from openrole.adapters.html import parse_jobs
 from openrole.config import HtmlCompany
@@ -87,7 +88,19 @@ PAGED_LATE = PAGED.replace('<button id="next">', '<button id="next" style="displ
     '  show();\n  setTimeout(() => document.getElementById("next").style.display = "", 1500);\n',
 )
 
-PAGES = {"/jobs": PAGE, "/paged": PAGED, "/paged-late": PAGED_LATE}
+# The click never loads anything; the second one disables its button while "loading".
+STUCK = PAGE.replace("() => setTimeout(add, 100)", "() => {}")
+PAGED_STUCK = PAGED.replace(
+    "() => { page += 1; setTimeout(show, 100); }", "(event) => { event.target.disabled = true; }"
+)
+
+PAGES = {
+    "/jobs": PAGE,
+    "/stuck": STUCK,
+    "/paged": PAGED,
+    "/paged-late": PAGED_LATE,
+    "/paged-stuck": PAGED_STUCK,
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -190,3 +203,24 @@ def test_next_page_button_that_appears_late(site: str, browser: Browser) -> None
     acme = company(site, url=f"{site}/paged-late", dismiss=None, next_page="#next")
     rendered = browser.render(acme.url, acme, lambda: None)
     assert len(rendered.pages) == 3
+
+
+@pytest.mark.parametrize(
+    ("path", "options"),
+    [
+        ("/stuck", {"load_more": "#more"}),
+        ("/paged-stuck", {"dismiss": None, "next_page": "#next"}),
+    ],
+)
+def test_click_that_loads_nothing_reports_more_left(
+    site: str,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    options: dict[str, object],
+) -> None:
+    monkeypatch.setattr(browser_module, "STEP_TIMEOUT_MS", 500)
+    acme = company(site, url=f"{site}{path}", **options)
+    rendered = browser.render(acme.url, acme, lambda: None)
+    assert ids("".join(rendered.pages), acme) == ["1", "2", "3"]
+    assert rendered.more_left

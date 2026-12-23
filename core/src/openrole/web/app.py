@@ -1,5 +1,6 @@
 """FastAPI app: dashboard, runs, results, companies, settings (users and filters), health check."""
 
+import hashlib
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from openrole import __version__
 from openrole.config import Config, Filters, Settings, User
-from openrole.config_store import ConfigStore
+from openrole.config_store import ConfigFileError, ConfigStore
 from openrole.db.models import Job, Run, utcnow
 from openrole.web import queries
 
@@ -87,6 +88,19 @@ def keywords(text: str) -> list[str]:
     return seen
 
 
+def user_version(user: User) -> str:
+    """Changes with every value of the user; shows if config.yaml was edited in the meantime."""
+    return hashlib.sha256(user.model_dump_json().encode()).hexdigest()[:16]
+
+
+class UserChanged(Exception):
+    """The user was changed after the form was opened."""
+
+    def __init__(self, current: User) -> None:
+        super().__init__("changed in the meantime")
+        self.current = current
+
+
 @dataclass
 class UserForm:
     """The values of the user form as typed, so a rejected form is shown again unchanged."""
@@ -98,6 +112,8 @@ class UserForm:
     title_any: str = ""
     title_also_any: str = ""
     location_any: str = ""
+    version: str = ""
+    """`user_version` of the user the form was opened with."""
 
     @classmethod
     def of(cls, user: User) -> UserForm:
@@ -109,6 +125,7 @@ class UserForm:
             title_any="\n".join(user.filters.title_any),
             title_also_any="\n".join(user.filters.title_also_any),
             location_any="\n".join(user.filters.location_any),
+            version=user_version(user),
         )
 
     def to_user(self, base: User | None = None) -> User:
@@ -342,13 +359,21 @@ def create_app(
         errors: list[str] | None = None,
         status_code: int = 200,
     ) -> HTMLResponse:
+        """The form with the companies of config.yaml as it is now (maybe edited by hand)."""
+        errors = list(errors or [])
+        try:
+            config = store.read()
+        except ConfigFileError as error:
+            config = store.config
+            errors.append(str(error))
         return page(
             request,
             "user_form.html",
             "settings",
+            config=config,
             form=form,
             new=new,
-            errors=errors or [],
+            errors=errors,
             status_code=status_code,
         )
 
@@ -360,10 +385,22 @@ def create_app(
         title_any: str,
         title_also_any: str,
         location_any: str,
+        version: str = "",
     ) -> UserForm:
         return UserForm(
-            user_id, name, email, tuple(companies), title_any, title_also_any, location_any
+            user_id, name, email, tuple(companies), title_any, title_also_any, location_any, version
         )
+
+    def current_user(user_id: str) -> User:
+        """The user as in config.yaml now (the running config if the file is broken)."""
+        try:
+            config = store.read()
+        except ConfigFileError:
+            config = store.config
+        user = config.user(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="unknown user")
+        return user
 
     FormStr = Annotated[str, Form()]
     FormList = Annotated[list[str], Form()]
@@ -386,28 +423,28 @@ def create_app(
         form = read_form(
             id.strip().lower(), name, email, companies, title_any, title_also_any, location_any
         )
-        config = store.config
         if not USER_ID.match(form.id):
             errors = ["id: use lowercase letters, digits and '-' (e.g. user-c)"]
             return user_form_page(request, form, new=True, errors=errors, status_code=400)
-        try:
-            user = form.to_user()
-            updated = Config.model_validate(
-                {**config.model_dump(), "users": [*config.model_dump()["users"], user]}
+
+        def add(config: Config) -> Config:
+            return Config.model_validate(
+                {**config.model_dump(), "users": [*config.users, form.to_user()]}
             )
+
+        try:
+            store.update(add)
         except ValidationError as error:
             return user_form_page(
                 request, form, new=True, errors=error_messages(error), status_code=400
             )
-        store.save(updated)
+        except ConfigFileError:  # user_form_page shows the message
+            return user_form_page(request, form, new=True, status_code=409)
         return RedirectResponse("/settings?notice=created", status_code=303)
 
     @app.get("/settings/users/{user_id}", response_class=HTMLResponse)
     def edit_user_page(request: Request, user_id: str) -> HTMLResponse:
-        user = store.config.user(user_id)
-        if user is None:
-            raise HTTPException(status_code=404, detail="unknown user")
-        return user_form_page(request, UserForm.of(user), new=False)
+        return user_form_page(request, UserForm.of(current_user(user_id)), new=False)
 
     @app.post("/settings/users/{user_id}", response_model=None)
     def update_user(
@@ -419,30 +456,53 @@ def create_app(
         title_any: FormStr = "",
         title_also_any: FormStr = "",
         location_any: FormStr = "",
+        version: FormStr = "",
     ) -> HTMLResponse | RedirectResponse:
-        config = store.config
-        old = config.user(user_id)
-        if old is None:
-            raise HTTPException(status_code=404, detail="unknown user")
-        form = read_form(user_id, name, email, companies, title_any, title_also_any, location_any)
-        try:
+        form = read_form(
+            user_id, name, email, companies, title_any, title_also_any, location_any, version
+        )
+
+        def replace(config: Config) -> Config:
+            old = config.user(user_id)
+            if old is None:
+                raise HTTPException(status_code=404, detail="unknown user")
             user = form.to_user(old)
             users = [user if u.id == user_id else u for u in config.users]
             updated = Config.model_validate({**config.model_dump(), "users": users})
+            if form.version and form.version != user_version(old):
+                raise UserChanged(old)
+            return updated
+
+        try:
+            store.update(replace)
+        except UserChanged as error:
+            form.version = user_version(error.current)
+            message = (
+                "This user was changed since you opened the form. Your input is still here; "
+                "save again to overwrite, or reload the page to see the current values."
+            )
+            return user_form_page(request, form, new=False, errors=[message], status_code=409)
+        except ConfigFileError:  # user_form_page shows the message
+            return user_form_page(request, form, new=False, status_code=409)
         except ValidationError as error:
             return user_form_page(
                 request, form, new=False, errors=error_messages(error), status_code=400
             )
-        store.save(updated)
         return RedirectResponse("/settings?notice=saved", status_code=303)
 
-    @app.post("/settings/users/{user_id}/delete")
-    def delete_user(user_id: str) -> RedirectResponse:
-        config = store.config
-        if config.user(user_id) is None:
-            raise HTTPException(status_code=404, detail="unknown user")
-        users = [u for u in config.users if u.id != user_id]
-        store.save(Config.model_validate({**config.model_dump(), "users": users}))
+    @app.post("/settings/users/{user_id}/delete", response_model=None)
+    def delete_user(request: Request, user_id: str) -> HTMLResponse | RedirectResponse:
+        def remove(config: Config) -> Config:
+            if config.user(user_id) is None:
+                raise HTTPException(status_code=404, detail="unknown user")
+            users = [u for u in config.users if u.id != user_id]
+            return Config.model_validate({**config.model_dump(), "users": users})
+
+        try:
+            store.update(remove)
+        except ConfigFileError:  # user_form_page shows the message
+            form = UserForm.of(current_user(user_id))
+            return user_form_page(request, form, new=False, status_code=409)
         return RedirectResponse("/settings?notice=deleted", status_code=303)
 
     @app.post("/settings/preview", response_class=HTMLResponse)

@@ -30,7 +30,8 @@ class RobotsDisallowed(Exception):
 class Rendered(NamedTuple):
     """HTML after JavaScript ran: one entry per page (several with `next_page`).
 
-    `more_left`: after `max_clicks` the "load more"/"next page" button was still there.
+    `more_left`: the "load more"/"next page" button was still there after `max_clicks` or
+    after a click that changed nothing in time.
     """
 
     pages: list[str]

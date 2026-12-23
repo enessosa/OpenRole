@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from openrole.config import load_config
-from openrole.config_store import ConfigStore
+from openrole.config_store import ConfigStore, dump_config
 from openrole.db.models import Company, CompanyRun, Job, OutboxEntry, Run, User
 from openrole.web.app import ago, duration, keywords
 
@@ -311,6 +312,78 @@ def test_delete_user(sessions: sessionmaker[Session]) -> None:
     response = make_client(sessions, store).post("/settings/users/b/delete", follow_redirects=False)
     assert response.status_code == 303
     assert [u.id for u in store.config.users] == ["a"]
+
+
+def form_version(html: str) -> str:
+    found = re.search(r'name="version" value="(\w+)"', html)
+    assert found is not None
+    return found[1]
+
+
+def test_manual_edits_survive_saving_in_the_browser(
+    tmp_path: Path, sessions: sessionmaker[Session]
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(dump_config(make_config()), encoding="utf-8")
+    client = make_client(sessions, ConfigStore(load_config(path), path))
+    old_form = form_version(client.get("/settings/users/a").text)
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        .replace("a@example.com", "by-hand@example.com")
+        .replace("name: Globex", "name: Globex by hand"),
+        encoding="utf-8",
+    )
+
+    # another user: the edited company and user stay
+    assert client.post("/settings/users/b", data=form(), follow_redirects=False).status_code == 303
+    config = load_config(path)
+    assert config.company("globex").name == "Globex by hand"  # type: ignore[union-attr]
+    assert config.user("a").email == "by-hand@example.com"  # type: ignore[union-attr]
+
+    # the same user, with a form from before the edit: refused once, input kept
+    refused = client.post("/settings/users/a", data=form(version=old_form))
+    assert refused.status_code == 409
+    assert "changed since you opened the form" in refused.text
+    assert "c@example.com" in refused.text
+    assert load_config(path) == config
+
+    again = form(version=form_version(refused.text))
+    assert client.post("/settings/users/a", data=again, follow_redirects=False).status_code == 303
+    assert load_config(path).user("a").email == "c@example.com"  # type: ignore[union-attr]
+
+
+def test_edit_form_shows_manual_edits(tmp_path: Path, sessions: sessionmaker[Session]) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(dump_config(make_config()), encoding="utf-8")
+    client = make_client(sessions, ConfigStore(load_config(path), path))
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("a@example.com", "by-hand@example.com").replace(
+            "name: Globex", "name: Edited"
+        ),
+        encoding="utf-8",
+    )
+    html = client.get("/settings/users/a").text
+    assert 'value="by-hand@example.com"' in html
+    assert "Edited" in html
+
+
+@pytest.mark.parametrize(
+    "url", ["/settings/users/new", "/settings/users/a", "/settings/users/a/delete"]
+)
+def test_invalid_config_file_is_not_overwritten(
+    tmp_path: Path, sessions: sessionmaker[Session], url: str
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("companies: [\n", encoding="utf-8")
+    store = ConfigStore(make_config(), path)
+
+    response = make_client(sessions, store).post(url, data=form(id="user-c"))
+
+    assert response.status_code == 409
+    assert response.text.count("it was not overwritten") == 1
+    assert path.read_text(encoding="utf-8") == "companies: [\n"
+    assert store.config == make_config()
 
 
 def test_cross_site_posts_are_refused(sessions: sessionmaker[Session]) -> None:

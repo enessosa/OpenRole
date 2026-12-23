@@ -13,6 +13,7 @@
 {% endif %}
 
 <form method="post" id="user-form" action="{{ '/settings/users/new' if new else '/settings/users/' ~ form.id }}">
+  {% if not new %}<input type="hidden" name="version" value="{{ form.version }}">{% endif %}
   <div class="grid two">
     <div class="stack">
       <section class="card">

@@ -1,10 +1,11 @@
 import smtplib
+import ssl
 
 import pytest
 
 from openrole.config import Settings
 from openrole.notifiers.base import Match
-from openrole.notifiers.email import EmailNotifier, build_message
+from openrole.notifiers.email import EmailNotifier, build_message, connect
 
 from .conftest import make_config
 
@@ -61,3 +62,27 @@ def test_smtp_errors_reach_the_caller() -> None:
     settings = Settings(_env_file=None, smtp_host="mail.example", smtp_from="o@example.com")
     with pytest.raises(smtplib.SMTPConnectError):
         EmailNotifier(settings, connect=broken).send(USER, MATCHES)
+
+
+@pytest.mark.parametrize("security", ["starttls", "ssl"])
+def test_tls_checks_certificate_and_hostname(
+    monkeypatch: pytest.MonkeyPatch, security: str
+) -> None:
+    contexts: list[ssl.SSLContext | None] = []
+
+    class RecordingSMTP:
+        def __init__(self, *_args: object, context: ssl.SSLContext | None = None, **_kw: object):
+            if security == "ssl":
+                contexts.append(context)
+
+        def starttls(self, context: ssl.SSLContext | None = None) -> None:
+            contexts.append(context)
+
+    monkeypatch.setattr(smtplib, "SMTP", RecordingSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", RecordingSMTP)
+    connect(Settings(_env_file=None, smtp_host="mail.example", smtp_security=security))
+
+    assert len(contexts) == 1
+    assert contexts[0] is not None  # without a context smtplib accepts any certificate
+    assert contexts[0].verify_mode == ssl.CERT_REQUIRED
+    assert contexts[0].check_hostname

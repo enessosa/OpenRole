@@ -2,6 +2,7 @@
 
 import logging
 import smtplib
+import ssl
 from collections.abc import Callable
 from email.message import EmailMessage
 
@@ -24,15 +25,24 @@ def build_message(user: User, matches: list[Match], sender: str) -> EmailMessage
 
 
 def connect(settings: Settings) -> smtplib.SMTP:
-    """Open an SMTP connection as configured (STARTTLS, SSL or plain) and log in."""
+    """Open an SMTP connection as configured (STARTTLS, SSL or plain) and log in.
+
+    With STARTTLS and SSL the server needs a trusted certificate for `smtp_host`; smtplib
+    itself would accept any certificate.
+    """
     if not settings.smtp_host:
         raise RuntimeError("SMTP_HOST is not set")
     if settings.smtp_security == "ssl":
-        smtp: smtplib.SMTP = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=30)
+        smtp: smtplib.SMTP = smtplib.SMTP_SSL(
+            settings.smtp_host,
+            settings.smtp_port,
+            timeout=30,
+            context=ssl.create_default_context(),
+        )
     else:
         smtp = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30)
         if settings.smtp_security == "starttls":
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())
     if settings.smtp_user and settings.smtp_password:
         smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
     return smtp

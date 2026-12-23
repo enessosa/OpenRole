@@ -59,4 +59,4 @@ The first run starts right away and sends all currently open matching roles. Web
 (stay on a version with `OPENROLE_VERSION=0.1.0` in `.env`). **Backup:** copy `data/`.
 **Access from outside:** VPN only, no port forwarding (the web UI has no login, and its Settings page can change users and filters).
 
-Users and filters can also be changed in the web UI (Settings). It rewrites `config.yaml` (comments are not kept; the previous file is saved as `config.yaml.bak`), so the container needs write access to `data/`.
+Users and filters can also be changed in the web UI (Settings). It rewrites `config.yaml` (comments are not kept; the previous file is saved as `config.yaml.bak`; manual edits made while the service runs are kept, and an invalid file is never overwritten), so the container needs write access to `data/`.
