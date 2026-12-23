@@ -124,9 +124,9 @@ def wait_for_button(button: Locator, company: HtmlCompany) -> None:
 
 
 def load_all(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> bool:
-    """Click "load more" until it is gone, adds nothing or `max_clicks` is reached.
+    """Click "load more" until it is gone, adds nothing in time or `max_clicks` is reached.
 
-    Returns True if the button is still there after `max_clicks` (result probably truncated).
+    Returns True if the button is still there at the end (result probably truncated).
     """
     assert company.load_more is not None
     button = page.locator(company.load_more).first
@@ -141,8 +141,8 @@ def load_all(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> boo
         try:
             page.wait_for_function(MORE_ITEMS, arg=[company.item, count], timeout=STEP_TIMEOUT_MS)
         except PlaywrightTimeout:
-            log.info("%s: click %d loaded no new roles, stopping", company.id, clicks + 1)
-            return False
+            log.warning("%s: click %d loaded no new roles, stopping", company.id, clicks + 1)
+            return button.is_visible()
     more_left = button.is_visible()
     if more_left:
         log.warning("%s: load more still shown after %d clicks", company.id, company.max_clicks)
@@ -151,7 +151,7 @@ def load_all(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> boo
 
 def read_all_pages(page: Page, company: HtmlCompany, pause: Callable[[], None]) -> Rendered:
     """Click "next page" and keep the HTML of every page, until the button is gone or
-    disabled, the list does not change or `max_clicks` is reached."""
+    disabled, the list does not change in time or `max_clicks` is reached."""
     assert company.next_page is not None
     button = page.locator(company.next_page).first
     first_item = page.locator(company.item).first
@@ -169,8 +169,9 @@ def read_all_pages(page: Page, company: HtmlCompany, pause: Callable[[], None]) 
                 FIRST_ITEM_CHANGED, arg=[company.item, before], timeout=STEP_TIMEOUT_MS
             )
         except PlaywrightTimeout:
-            log.info("%s: page %d did not change the list, stopping", company.id, clicks + 2)
-            return Rendered(pages)
+            log.warning("%s: page %d did not change the list, stopping", company.id, clicks + 2)
+            # Visible is enough: some pages disable the button while they are still loading.
+            return Rendered(pages, button.is_visible())
         pages.append(page.content())
     more_left = button.is_visible() and button.is_enabled()
     if more_left:
