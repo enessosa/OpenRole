@@ -30,15 +30,15 @@ This is also a **learning project**: my first project in Python, and another rou
 
 <table>
   <tr>
-    <td align="center" width="17%">⏰<br><b>1. Schedule</b><br><sub>a run every 3 hours, plus up to 10 min jitter</sub></td>
+    <td align="center" width="17%"><b>1. Schedule</b><br><sub>a run every 3 hours, plus up to 10 min jitter</sub></td>
     <td align="center"><b>→</b></td>
-    <td align="center" width="17%">🌐<br><b>2. Fetch</b><br><sub>each company once per run; adapters return ID, title, location, link</sub></td>
+    <td align="center" width="17%"><b>2. Fetch</b><br><sub>each company once per run; adapters return ID, title, location, link</sub></td>
     <td align="center"><b>→</b></td>
-    <td align="center" width="17%">🔍<br><b>3. Detect</b><br><sub>new roles stored, vanished ones marked removed; back after ≥ 3 days = reported again</sub></td>
+    <td align="center" width="17%"><b>3. Detect</b><br><sub>new roles stored, vanished ones marked removed; back after ≥ 3 days = reported again</sub></td>
     <td align="center"><b>→</b></td>
-    <td align="center" width="17%">🎯<br><b>4. Match</b><br><sub>title keywords and location against each user's filters</sub></td>
+    <td align="center" width="17%"><b>4. Match</b><br><sub>title keywords and location against each user's filters</sub></td>
     <td align="center"><b>→</b></td>
-    <td align="center" width="17%">✉️<br><b>5. Notify</b><br><sub>outbox per user, one email per run, nothing lost or sent twice</sub></td>
+    <td align="center" width="17%"><b>5. Notify</b><br><sub>outbox per user, one email per run, nothing lost or sent twice</sub></td>
   </tr>
 </table>
 
