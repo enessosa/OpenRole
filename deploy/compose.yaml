@@ -1,9 +1,9 @@
-# Runs OpenRole from the prebuilt image on ghcr.io, e.g. on the NAS. Needs only this file,
-# a .env (SMTP settings) and data/config.yaml next to it:
+# Runs OpenRole from the prebuilt image on ghcr.io, e.g. on a home server. Needs only this file,
+# a .env (SMTP settings, see .env.example) and data/config.yaml next to it:
 #
-#   docker compose -f compose.prod.yaml up -d
+#   docker compose up -d
 #
-# For local builds from source, use compose.yaml instead.
+# For local builds from source, use core/compose.yaml instead. Setup: README.md in this folder.
 
 services:
   openrole:

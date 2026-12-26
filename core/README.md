@@ -29,34 +29,6 @@ git pull && docker compose up -d --build   # update to a new version
 SMTP settings come from `.env`; the paths are set by `compose.yaml`. The container runs as uid 1000:
 on Linux, `data/` must be writable for that user (`sudo chown 1000 data` if not). Backup: copy `data/`.
 
-## Deploy on the NAS
+## Deploy
 
-Every release is published as a prebuilt image on the GitHub Container Registry
-(`ghcr.io/enessosa/openrole`, `amd64`), so the NAS needs no source code.
-
-**Release** (on the Mac): bump `version` in `pyproject.toml`, commit, then
-publish a GitHub release with the tag `v0.1.0` (`gh release create v0.1.0 --generate-notes`). The workflow
-`docker-publish.yml` runs lint and tests, pushes the image (`0.1.0` and `latest`) and deploys it to the home server
-via the self-hosted runner (`/srv/openrole`). It can also be started manually under *Actions → Docker Publish → Run workflow*.
-Once after the first release: on GitHub under *Packages → openrole → Package settings*, set the visibility to
-**Public**, otherwise the NAS needs `docker login ghcr.io`.
-
-**First setup** (via SSH on the NAS; Docker commands may need `sudo`):
-
-```bash
-mkdir -p /volume1/docker/openrole/data && cd /volume1/docker/openrole
-curl -L -o compose.prod.yaml https://raw.githubusercontent.com/enessosa/OpenRole/main/core/compose.prod.yaml
-curl -L -o .env https://raw.githubusercontent.com/enessosa/OpenRole/main/core/.env.example
-nano .env                    # SMTP settings (Gmail account, app password)
-nano data/config.yaml        # companies, users, filters (copy of the local config.yaml)
-sudo chown -R 1000 data      # the container runs as uid 1000
-docker compose -f compose.prod.yaml up -d
-```
-
-The first run starts right away and sends all currently open matching roles. Web UI: `http://<nas-ip>:6767`.
-
-**Update:** `docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d`
-(stay on a version with `OPENROLE_VERSION=0.1.0` in `.env`). **Backup:** copy `data/`.
-**Access from outside:** VPN only, no port forwarding (the web UI has no login, and its Settings page can change users and filters).
-
-Users and filters can also be changed in the web UI (Settings). It rewrites `config.yaml` (comments are not kept; the previous file is saved as `config.yaml.bak`; manual edits made while the service runs are kept, and an invalid file is never overwritten), so the container needs write access to `data/`.
+Running the prebuilt image on a server (releases, automatic deploy, first setup, updates): [deploy/README.md](../deploy/README.md).

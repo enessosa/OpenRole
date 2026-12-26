@@ -162,7 +162,8 @@ Plain CSS without a build step, standard library for XML and `robots.txt`.
 - 📦 [`core/`](core) – the service, Python package `openrole`
   - [`src/openrole/`](core/src/openrole) – adapters, pipeline, detector, matcher, outbox, notifiers, db, web UI, CLI
   - [`tests/`](core/tests) – pytest suite with HTML/XML fixtures of the real pages (invented roles)
-  - `Dockerfile`, `compose.yaml` (local build), `compose.prod.yaml` (prebuilt image)
+  - `Dockerfile`, `compose.yaml` (local build from source)
+- 🚀 [`deploy/`](deploy) – compose file and `.env` template for a server with the prebuilt image
 - 📚 [`docs/phases/`](docs/phases) – requirements, specification, draft, implementation, tests, hosting
 - 🗺️ [`docs/diagrams/`](docs/diagrams) – PlantUML sources and rendered diagrams
 - ⚙️ [`.github/workflows/`](.github/workflows) – CI, image publishing and deploy
@@ -246,14 +247,14 @@ The first run starts right away and sends all currently open matching roles.
 
 ### Deploy on a server
 
-Every published GitHub release (tag `v*`) is built by GitHub Actions and published as `ghcr.io/enessosa/openrole` (`amd64`). A self-hosted runner on the home server then backs up the database and starts the new image automatically. Without a runner, the server only needs `compose.prod.yaml`, a `.env` and `data/config.yaml`; nothing is built there:
+Every published GitHub release (tag `v*`) is built by GitHub Actions and published as `ghcr.io/enessosa/openrole` (`amd64`). A self-hosted runner on the home server then backs up the database and starts the new image automatically. Without a runner, the server only needs the files from [`deploy/`](deploy) and a `data/config.yaml`; nothing is built there:
 
 ```bash
-docker compose -f compose.prod.yaml up -d                                         # start
-docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d   # update
+docker compose up -d                              # start (in the folder with compose.yaml)
+docker compose pull && docker compose up -d       # update
 ```
 
-Step-by-step setup, backups and updates: [core/README.md](core/README.md#deploy-on-the-nas). The web UI has no login: keep it inside your home network and use a VPN from outside, no port forwarding.
+Step-by-step setup, backups and updates: [deploy/README.md](deploy/README.md). The web UI has no login: keep it inside your home network and use a VPN from outside, no port forwarding.
 
 ### Running the checks
 

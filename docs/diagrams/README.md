@@ -43,10 +43,10 @@ The SQLite tables from `db/models.py` with keys and unique constraints.
 
 Source: [database-er.puml](database-er.puml)
 
-## Deployment on the NAS
+## Deployment on the home server
 
-The container from `core/compose.prod.yaml` on the NAS, its files and its connections.
+The container from `deploy/compose.yaml` on the home server, its files and its connections.
 
-![Deployment on the NAS](docker-deployment.svg)
+![Deployment on the home server](docker-deployment.svg)
 
 Source: [docker-deployment.puml](docker-deployment.puml)
