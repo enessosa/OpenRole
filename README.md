@@ -28,11 +28,19 @@ This is also a **learning project**: my first project in Python, and another rou
 
 ## How it works
 
-1. **Schedule:** a run starts every 3 hours (plus up to 10 minutes of random jitter).
-2. **Fetch:** each company is fetched once per run, no matter how many users follow it. An adapter returns its open roles in one common format: ID, title, location, link.
-3. **Detect changes:** new roles are stored, vanished roles are marked as removed. A role that comes back after at least three days is reported again; shorter gaps (e.g. from unstable paging) are ignored.
-4. **Match:** open roles are checked against each user's filters (keywords in the title, location).
-5. **Notify:** matches go into an outbox per user. One email per user and run; nothing is lost and nothing is sent twice.
+<table>
+  <tr>
+    <td align="center" width="17%">⏰<br><b>1. Schedule</b><br><sub>a run every 3 hours, plus up to 10 min jitter</sub></td>
+    <td align="center"><b>→</b></td>
+    <td align="center" width="17%">🌐<br><b>2. Fetch</b><br><sub>each company once per run; adapters return ID, title, location, link</sub></td>
+    <td align="center"><b>→</b></td>
+    <td align="center" width="17%">🔍<br><b>3. Detect</b><br><sub>new roles stored, vanished ones marked removed; back after ≥ 3 days = reported again</sub></td>
+    <td align="center"><b>→</b></td>
+    <td align="center" width="17%">🎯<br><b>4. Match</b><br><sub>title keywords and location against each user's filters</sub></td>
+    <td align="center"><b>→</b></td>
+    <td align="center" width="17%">✉️<br><b>5. Notify</b><br><sub>outbox per user, one email per run, nothing lost or sent twice</sub></td>
+  </tr>
+</table>
 
 An email looks like this (example roles):
 
