@@ -7,7 +7,7 @@
 
 OpenRole is a small self-hosted service that watches the career pages of a fixed list of companies. Every few hours it collects their open roles, detects which ones are new, matches them against each user's filters and sends a short email with a link to each role.
 
-> **Status:** MVP done and running on my NAS since v0.1.0 (November 2026). Five companies, two users, email notifications.
+> **Status:** MVP done and running on my NAS since v0.1.0 (November 2026). Currently 23 companies (31 career-page searches, some with a second search for internships), four users, email notifications.
 
 This is also a **learning project**: my first project in Python, and another round of practicing the full lifecycle of a small system – requirements, design, implementation with tests, CI, a Docker image and running it myself.
 
