@@ -7,12 +7,16 @@
 
 OpenRole is a small self-hosted service that watches the career pages of a fixed list of companies. Every few hours it collects their open roles, detects which ones are new, matches them against each user's filters and sends a short email with a link to each role.
 
-| | |
-|---|---|
-| **Status** | MVP done, running on my home server (a mini PC) since v0.1.0 (November 2026) |
-| **Scale** | 23 companies (31 career-page searches, some with a second search for internships), 4 users |
-| **Notifications** | Email |
-| **Learning project** | My first project in Python, and another round of the full lifecycle of a small system: requirements, design, implementation with tests, CI, a Docker image and running it myself |
+<p>
+  <img alt="Status: running" src="https://img.shields.io/badge/status-running-2ea44f?style=flat-square">
+  <img alt="Companies: 23" src="https://img.shields.io/badge/companies-23-0969da?style=flat-square">
+  <img alt="Users: 4" src="https://img.shields.io/badge/users-4-0969da?style=flat-square">
+  <img alt="Notifications: email" src="https://img.shields.io/badge/notifications-email-6e7781?style=flat-square">
+</p>
+
+MVP done and running on my home server (a mini PC) since v0.1.0 (November 2026). The 23 companies are watched through 31 career-page searches, some with a second search for internships.
+
+This is also a **learning project**: my first project in Python, and another round of the full lifecycle of a small system: requirements, design, implementation with tests, CI, a Docker image and running it myself.
 
 **Contents:** [Problem](#the-problem) · [How it works](#how-it-works) · [Features](#features) · [Architecture](#architecture) · [Design decisions](#key-design-decisions) · [Tech stack](#tech-stack) · [Fair use](#fair-use) · [Run it yourself](#run-it-yourself) · [Roadmap](ROADMAP.md)
 
@@ -24,13 +28,11 @@ OpenRole is a small self-hosted service that watches the career pages of a fixed
 
 ## How it works
 
-| Step | What happens |
-|---|---|
-| 1. **Schedule** | A run starts every 3 hours (plus up to 10 minutes of random jitter). |
-| 2. **Fetch** | Each company is fetched once per run, no matter how many users follow it. An adapter returns its open roles in one common format: ID, title, location, link. |
-| 3. **Detect changes** | New roles are stored, vanished roles are marked as removed. A role that comes back after at least three days is reported again; shorter gaps (e.g. from unstable paging) are ignored. |
-| 4. **Match** | Open roles are checked against each user's filters (keywords in the title, location). |
-| 5. **Notify** | Matches go into an outbox per user. One email per user and run; nothing is lost and nothing is sent twice. |
+1. **Schedule:** a run starts every 3 hours (plus up to 10 minutes of random jitter).
+2. **Fetch:** each company is fetched once per run, no matter how many users follow it. An adapter returns its open roles in one common format: ID, title, location, link.
+3. **Detect changes:** new roles are stored, vanished roles are marked as removed. A role that comes back after at least three days is reported again; shorter gaps (e.g. from unstable paging) are ignored.
+4. **Match:** open roles are checked against each user's filters (keywords in the title, location).
+5. **Notify:** matches go into an outbox per user. One email per user and run; nothing is lost and nothing is sent twice.
 
 An email looks like this (example roles):
 
@@ -50,51 +52,41 @@ https://www.rohde-schwarz.com/…
 
 ## Features
 
-**Collecting roles**
+### Collecting roles
 
-| Feature | Details |
-|---|---|
-| Two adapters, configured in YAML | `html` reads any career page with CSS selectors (optional regex, pagination, result limits, fixed location); `sitemap` reads SAP SuccessFactors job sitemaps. |
-| Browser rendering | For pages that load their roles with JavaScript: `render: browser` opens the page in headless Chromium, dismisses a cookie banner and clicks through "load more" or "next page" buttons ([syntax](docs/phases/3.%20Draft.md#browser-rendering-render-browser)). |
-| Polite fetching | `robots.txt` checked per site, a delay per company (e.g. `Crawl-delay`), retries with backoff on network errors and 5xx, a user agent that names the project. |
-| Health status per company | Zero roles or a probably truncated list mark a run as *suspicious* instead of silently deleting roles; errors are recorded per company. |
+- **Two adapters, configured in YAML:** `html` reads any career page with CSS selectors (optional regex, pagination, result limits, fixed location); `sitemap` reads SAP SuccessFactors job sitemaps.
+- **Browser rendering** for pages that load their roles with JavaScript: `render: browser` opens the page in headless Chromium, dismisses a cookie banner and clicks through "load more" or "next page" buttons ([syntax](docs/phases/3.%20Draft.md#browser-rendering-render-browser)).
+- **Polite fetching:** `robots.txt` checked per site, a delay per company (e.g. `Crawl-delay`), retries with backoff on network errors and 5xx, a user agent that names the project.
+- **Health status per company:** zero roles or a probably truncated list mark a run as *suspicious* instead of silently deleting roles; errors are recorded per company.
 
-**Matching and notifying**
+### Matching and notifying
 
-| Feature | Details |
-|---|---|
-| Change detection | Per company, including roles that disappear and come back. |
-| Keyword matcher | Per user: any title keyword, plus any keyword of a second list, plus any location. Ignores case, umlauts and hyphens. |
-| Email via an outbox | With retry; failed sends stay pending and go out with the next run. |
+- **Change detection** per company, including roles that disappear and come back.
+- **Keyword matcher** per user: any title keyword, plus any keyword of a second list, plus any location. Ignores case, umlauts and hyphens.
+- **Email via an outbox** with retry; failed sends stay pending and go out with the next run.
 
-**Web UI and CLI**
+### Web UI and CLI
 
-| Feature | Details |
-|---|---|
-| Dashboard | Key numbers, every run with its per-company status and the roles that appeared or vanished, all results with search and filters, company status. |
-| Job analytics | The most common title words across stored roles and across a user's matches, for open or also removed roles. |
-| Settings | Add, edit and remove users (name, email, followed companies, filters) with a live preview of matching roles. Saved to `config.yaml` and applied from the next run without a restart. Companies are still added in `config.yaml`. |
-| CLI | Fetch and list one company without sending emails, run once, or run as a service. |
+- **Dashboard:** key numbers, every run with its per-company status and the roles that appeared or vanished, all results with search and filters, company status.
+- **Job analytics:** the most common title words across stored roles and across a user's matches, for open or also removed roles.
+- **Settings:** add, edit and remove users (name, email, followed companies, filters) with a live preview of matching roles. Saved to `config.yaml` and applied from the next run without a restart. Companies are still added in `config.yaml`.
+- **CLI:** fetch and list one company without sending emails, run once, or run as a service.
 
 ## Architecture
 
-Everything runs in one process:
+Everything runs in one process: the scheduler triggers a run, adapters fetch each company through one polite `Fetcher`, the detector stores changes in SQLite, the outbox matches roles per user and hands them to the email notifier. The web UI reads the same database.
 
-```
-scheduler ──► adapters ──► Fetcher (polite) ──► detector ──► SQLite
-                                                               │
-            email notifier ◄── outbox (matches per user) ◄─────┘
-web UI ── reads the same database
-```
+<a href="docs/diagrams/architecture-component.svg"><img src="docs/diagrams/architecture-component.svg" alt="Component overview of OpenRole" width="100%"></a>
+
+More diagrams:
 
 <table>
   <tr>
-    <td align="center"><a href="docs/diagrams/architecture-component.svg"><img src="docs/diagrams/architecture-component.svg" width="240" alt="Component overview"></a><br>Component overview<br><sub><a href="docs/diagrams/architecture-component.puml">source</a></sub></td>
     <td align="center"><a href="docs/diagrams/run-sequence.svg"><img src="docs/diagrams/run-sequence.svg" width="240" alt="One run"></a><br>Sequence – one run<br><sub><a href="docs/diagrams/run-sequence.puml">source</a></sub></td>
     <td align="center"><a href="docs/diagrams/adapters-class.svg"><img src="docs/diagrams/adapters-class.svg" width="240" alt="Adapters"></a><br>Adapters and fetching<br><sub><a href="docs/diagrams/adapters-class.puml">source</a></sub></td>
+    <td align="center"><a href="docs/diagrams/pipeline-class.svg"><img src="docs/diagrams/pipeline-class.svg" width="240" alt="Pipeline"></a><br>Pipeline, matching, notification<br><sub><a href="docs/diagrams/pipeline-class.puml">source</a></sub></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/diagrams/pipeline-class.svg"><img src="docs/diagrams/pipeline-class.svg" width="240" alt="Pipeline"></a><br>Pipeline, matching, notification<br><sub><a href="docs/diagrams/pipeline-class.puml">source</a></sub></td>
     <td align="center"><a href="docs/diagrams/database-er.svg"><img src="docs/diagrams/database-er.svg" width="240" alt="Database schema"></a><br>Database schema (ER)<br><sub><a href="docs/diagrams/database-er.puml">source</a></sub></td>
     <td align="center"><a href="docs/diagrams/docker-deployment.svg"><img src="docs/diagrams/docker-deployment.svg" width="240" alt="Deployment"></a><br>Deployment<br><sub><a href="docs/diagrams/docker-deployment.puml">source</a></sub></td>
   </tr>
@@ -116,55 +108,77 @@ Click a diagram to open it in full size. Overview of all diagrams: [docs/diagram
 
 The design was written down before the code, phase by phase:
 
-| Phase | Document |
-|---|---|
-| 1 | [Requirements](docs/phases/1.%20Requirements.md) |
-| 2 | [Specification](docs/phases/2.%20Specification.md) |
-| 3 | [Draft](docs/phases/3.%20Draft.md) |
-| 4 | [Implementation](docs/phases/4.%20Implementation.md) |
-| 5 | [Tests](docs/phases/5.Test%20Integration.md) |
-| 6 | [Hosting](docs/phases/6.%20Hosting.md) |
+<table>
+  <tr>
+    <td align="center" width="16%"><a href="docs/phases/1.%20Requirements.md"><b>1</b><br><b>Requirements</b></a><br><sub>problem, goals, non-goals</sub></td>
+    <td align="center" width="16%"><a href="docs/phases/2.%20Specification.md"><b>2</b><br><b>Specification</b></a><br><sub>functional rules, email, use cases</sub></td>
+    <td align="center" width="16%"><a href="docs/phases/3.%20Draft.md"><b>3</b><br><b>Draft</b></a><br><sub>architecture, adapters, config syntax</sub></td>
+    <td align="center" width="16%"><a href="docs/phases/4.%20Implementation.md"><b>4</b><br><b>Implementation</b></a><br><sub>order, conventions, local dev</sub></td>
+    <td align="center" width="16%"><a href="docs/phases/5.Test%20Integration.md"><b>5</b><br><b>Tests</b></a><br><sub>test strategy and CI</sub></td>
+    <td align="center" width="16%"><a href="docs/phases/6.%20Hosting.md"><b>6</b><br><b>Hosting</b></a><br><sub>Docker, operations, CI/CD</sub></td>
+  </tr>
+</table>
 
 ## Tech stack
 
-| Area | Technology |
-|---|---|
-| Language | Python 3.14, uv |
-| HTTP and parsing | httpx, selectolax (HTML), Playwright + headless Chromium (JavaScript pages), standard library (XML, robots.txt) |
-| Models and config | Pydantic, pydantic-settings, YAML |
-| Database | SQLite, SQLAlchemy 2, Alembic migrations |
-| Scheduling | APScheduler |
-| Web UI | FastAPI, Jinja2, plain CSS (no build step) |
-| CLI | Typer |
-| Tests and quality | pytest, respx, Ruff |
-| CI/CD | GitHub Actions (lint, tests, Docker build, deploy), images on GitHub Container Registry |
-| Deployment | Docker, Docker Compose, self-hosted runner on the home server |
+**Language**<br>
+<img alt="Python 3.14" src="https://img.shields.io/badge/Python_3.14-3776AB?style=for-the-badge&logo=python&logoColor=white">
+<img alt="uv" src="https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white">
+
+**Fetching and parsing**<br>
+<img alt="httpx" src="https://img.shields.io/badge/httpx-4B5563?style=for-the-badge">
+<img alt="selectolax" src="https://img.shields.io/badge/selectolax-4B5563?style=for-the-badge">
+<img alt="Playwright" src="https://img.shields.io/badge/Playwright-2EAD33?style=for-the-badge">
+
+**Models and config**<br>
+<img alt="Pydantic" src="https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white">
+<img alt="YAML" src="https://img.shields.io/badge/YAML-CB171E?style=for-the-badge&logo=yaml&logoColor=white">
+
+**Database**<br>
+<img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white">
+<img alt="SQLAlchemy 2" src="https://img.shields.io/badge/SQLAlchemy_2-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white">
+<img alt="Alembic" src="https://img.shields.io/badge/Alembic-4B5563?style=for-the-badge">
+
+**Service and web UI**<br>
+<img alt="APScheduler" src="https://img.shields.io/badge/APScheduler-4B5563?style=for-the-badge">
+<img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white">
+<img alt="Jinja" src="https://img.shields.io/badge/Jinja-B41717?style=for-the-badge&logo=jinja&logoColor=white">
+<img alt="Typer" src="https://img.shields.io/badge/Typer-4B5563?style=for-the-badge">
+
+**Quality**<br>
+<img alt="pytest" src="https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white">
+<img alt="Ruff" src="https://img.shields.io/badge/Ruff-261230?style=for-the-badge&logo=ruff&logoColor=D7FF64">
+<img alt="respx" src="https://img.shields.io/badge/respx-4B5563?style=for-the-badge">
+
+**Delivery**<br>
+<img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white">
+<img alt="GHCR" src="https://img.shields.io/badge/GHCR-181717?style=for-the-badge&logo=github&logoColor=white">
+
+Plain CSS without a build step, standard library for XML and `robots.txt`.
 
 ## Project structure
 
-| Path | Content |
-|---|---|
-| `core/` | The service (Python package `openrole`) |
-| `core/src/openrole/` | Adapters, pipeline, detector, matcher, outbox, notifiers, db, web UI, CLI |
-| `core/tests/` | pytest suite with HTML/XML fixtures of the real pages (invented roles) |
-| `core/Dockerfile` | Image; `compose.yaml` (local build), `compose.prod.yaml` (prebuilt image) |
-| `docs/phases/` | Requirements, specification, draft, implementation, tests, hosting |
-| `docs/diagrams/` | PlantUML sources and rendered diagrams |
-| `.github/workflows/` | CI, image publishing and deploy |
+- 📦 [`core/`](core) – the service, Python package `openrole`
+  - [`src/openrole/`](core/src/openrole) – adapters, pipeline, detector, matcher, outbox, notifiers, db, web UI, CLI
+  - [`tests/`](core/tests) – pytest suite with HTML/XML fixtures of the real pages (invented roles)
+  - `Dockerfile`, `compose.yaml` (local build), `compose.prod.yaml` (prebuilt image)
+- 📚 [`docs/phases/`](docs/phases) – requirements, specification, draft, implementation, tests, hosting
+- 🗺️ [`docs/diagrams/`](docs/diagrams) – PlantUML sources and rendered diagrams
+- ⚙️ [`.github/workflows/`](.github/workflows) – CI, image publishing and deploy
+- 🧭 [`ROADMAP.md`](ROADMAP.md) – what is done and what comes next
 
 ## Fair use
 
 OpenRole only reads public career pages and is meant for personal use.
 
-| Rule | |
-|---|---|
-| Prefer feeds | Official job feeds and APIs of applicant tracking systems over HTML pages. |
-| Ask first | Respect `robots.txt` and each site's terms of use before adding a company. |
-| Fetch rarely | Every few hours, with an honest, descriptive user agent. |
-| No bypassing | Never bypass logins, captchas or blocks. If a site blocks access, it is removed. |
-| No republishing | This repository contains code, not data; test fixtures copy only the page structure, the roles in them are invented. |
-| No personal data | No recruiter names or contact details are stored. |
-| No job portals | LinkedIn, Indeed, StepStone and the like are out of scope. |
+- Prefer official job feeds and APIs of applicant tracking systems over HTML pages.
+- Respect `robots.txt` and each site's terms of use before adding a company.
+- Fetch rarely (every few hours) and identify honestly with a descriptive user agent.
+- Never bypass logins, captchas or blocks. If a site blocks access, it is removed.
+- Don't republish collected postings. This repository contains code, not data; the test fixtures copy only the page structure, the roles in them are invented.
+- Don't store personal data such as recruiter names or contact details.
+- Job portals such as LinkedIn, Indeed or StepStone are out of scope.
 
 ## Run it yourself
 
